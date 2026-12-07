@@ -170,7 +170,16 @@ html,body{overflow-anchor:none}
 </style>
 </head>
 <body>
+<!-- PAGE LAYOUT, top to bottom:
+     1. hero image + thesis title + three collapsible "Starred" boxes (manuscripts, scenes, folios)
+     2. #site-msg: shows a plain-language error if the Google Sheet cannot be read
+     3. Section 1: Catalogue (#ms-block) - filled from the sheet tab named "Manuscripts: ..."
+     4. Section 2: Scenes, Section 3: Selected Folios - filled from sheet tabs "Scene: ..." and "Folios: ..."
+     5. Section 4: My notes
+     Every section is an empty shell here; the script at the bottom fills it in after loading your sheet. -->
+<!-- hero image at the very top -->
 <div class="hero"><img src="hero.jpg" alt="Collage of illustrated Shahnama manuscript pages"></div>
+<!-- title block and the three "Starred" boxes. #thesis-sub is filled from the sheet tab "title subheading" -->
 <div class="thesis">
   <div class="wrap"><p class="eyebrow">Lila Felice Ronen · Class of 2027 · Advised by Fatima Quraishi (thank you)</p>
   <h1 class="thesis-title">Lila's Shahnama Thesis Working Compiler</h1>
@@ -208,17 +217,20 @@ html,body{overflow-anchor:none}
 <hr class="double-line" style="margin:0">
 <main>
   <dialog id="viewer" class="viewer" aria-labelledby="viewer-title"><div class="vbar"><b id="viewer-title"></b><span style="display:flex;gap:var(--space-2)"><a class="btn ghost" id="viewer-open" target="_blank" rel="noopener">Open in new tab ↗</a><button class="btn ghost" id="viewer-close">Close</button></span></div><iframe id="viewer-frame" title="Image preview" allow="autoplay"></iframe></dialog>
+<!-- SECTION 1: Catalogue. Hidden until a "Manuscripts: ..." tab is found. #ms-stats = stat boxes, #ms-list = chart + filters + table (built by msShell()) -->
 <div id="ms-block" hidden>
 <header id="ms-head" style="padding-top:var(--space-6)"><div class="wrap"><p class="eyebrow">1: Catalogue</p>
 <p class="eyebrow" style="color:var(--muted);letter-spacing:.08em;margin-top:calc(-1*var(--space-1))">Shahnama Project corpus, under edits 1390–1900</p><h1>Illustrated Shahnama Manuscripts, [Working] Section for 1390-1900</h1><div class="stats" id="ms-stats"></div></div></header>
 <div id="ms-list"></div>
 <hr class="double-line" style="margin-top:7rem">
 </div>
+<!-- SECTION 2: Scenes. Hidden until "Scene: ..." tabs are found. Cards go in #scene-list -->
 <div class="scenes-block">
 <header id="scenes-head" hidden><div class="wrap"><p class="eyebrow">2: Scenes</p>
 <p class="eyebrow" style="color:var(--muted);letter-spacing:.08em;margin-top:calc(-1*var(--space-1))">Key Shahnama scenes identified with architectural detailing and featured in Garret 57G, and commonly Garret 58G and 59G.</p><h1>Scenes Across the Manuscripts</h1><div class="stats" id="scene-stats"></div></div></header>
 <div id="scene-list"></div>
 </div>
+<!-- SECTION 3: Selected Folios. Filled from tabs named "Folios: ..." -->
 <div id="folios-block" hidden>
 <hr class="double-line" style="margin-top:6rem">
 <header id="folios-head" style="padding-top:var(--space-6)"><div class="wrap"><p class="eyebrow">3: Selected Folios</p>
@@ -226,6 +238,7 @@ html,body{overflow-anchor:none}
 <div id="folio-list"></div>
 </div>
 <hr class="double-line" style="margin-top:6rem">
+<!-- SECTION 4: My notes. #notes-band is filled with your starred scenes, folios and manuscripts -->
 <header id="notes-head" style="padding-top:var(--space-6)"><div class="wrap"><p class="eyebrow">4: My notes</p>
 <p class="eyebrow" style="color:var(--muted);letter-spacing:.08em;margin-top:calc(-1*var(--space-1))">My saved manuscripts, scenes and folios of interest.</p><h1>My Starred Notes</h1><div class="stats" id="notes-stats"></div></div></header>
 <section id="notes-band"></section>
@@ -240,27 +253,59 @@ html,body{overflow-anchor:none}
 <dialog id="objdlg"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Object page</b><button class="btn ghost" id="obj-close">Close</button></div><div id="objbody"></div></dialog>
 <dialog id="cmpdlg"><div class="vbar" style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Compare</b><span><button class="btn ghost" id="cmp-clear">Clear all</button> <button class="btn ghost" id="cmp-close">Close</button></span></div><div class="cmpgrid" id="cmpgrid"></div></dialog>
 <script>
+/* =====================================================================
+   HOW THIS SITE WORKS
+   There is no server and no database. When the page opens, this script
+   reads your Google Sheet directly from Google (CSV exports of each tab)
+   and builds every section from those rows.
+     1. loadLive()  reads the "Images" tab, then calls loadTabs().
+     2. loadTabs()  gets the list of tabs from the sheet's published link,
+                    then reads each tab and decides what it is from its NAME:
+                      "Manuscripts: <title>"  -> Section 1 catalogue
+                      "Scene: <title>"        -> a scene in Section 2
+                      "Folios: <title>"       -> Section 3
+                      "text: ..." / "image: ..." -> text or image bands
+                      "_..." or "Hide: ..."   -> ignored
+                      "Starred Manuscripts"   -> your starred list
+                      any other tab           -> shown as a table of cards
+     3. The render...() functions below draw each section.
+   Stars you click are stored in the page address (after the #), not in the
+   sheet, until you copy them into the sheet with the "Copy ..." buttons.
+   ===================================================================== */
 (function(){
+// D = flat list of every catalogue manuscript (filled by syncD() once the Manuscripts tab loads).
+// IMGS = rows of the sheet's "Images" tab (linked files shown under starred manuscripts).
 const D=[];let IMGS=[];
-const EDIT_OK=['bibliography','title','date','center','region','patron','institution','folios','paintings_stated','scribe','note','url','century','format','place_recorded','shelfmark','extent'];
+// ---- Catalogue data -> the older record shape that the scene and starred code looks things up in ----
 // D = the legacy record list the notes and scene code look manuscripts up in, built from the sheet's manuscripts tab
 function syncD(){const n=v=>v===''?null:(isNaN(+v)?v:+v);D.length=0;
   MS.rows.forEach(r=>{const m=r._m;D.push({id:r.id,title:m.title,institution:m.inst,shelfmark:m.shelf,century:m.century,date:m.date,date_basis:m.basis,year_start:mYear(m),region:m.region,center:m.place,place_recorded:m.place,patron:m.patron,format:m.format,extent:m.extent,folios:n(m.folios),paintings_stated:n(m.pst),paintings_catalogued:n(m.pcat),scribe:m.scribe,note:m.note,bibliography:m.bib,url:m.link});});}
+// ---- Display constants: region order and colours, century order ----
+// Regions not listed here still work: they get a colour made from their name (regCol below).
 const REG_ORDER=['Timurid','Turkman (Qara/Aq Qoyunlu)','Safavid','Shaybanid / Central Asia','Gilan / Caspian','Mughal & other Indian','Deccan','Ottoman','Mamluk (Cairo)','Iran (dynasty unspecified)','Uncertain'];
 const REG_COL={'Timurid':'#1e3a7b','Turkman (Qara/Aq Qoyunlu)':'#6b4fa0','Safavid':'#a8361f','Shaybanid / Central Asia':'#2f7d6d','Gilan / Caspian':'#4f8a3a','Mughal & other Indian':'#c0791b','Deccan':'#8a5a2b','Ottoman':'#9b2f5c','Mamluk (Cairo)':'#5b6b2e','Iran (dynasty unspecified)':'#7a7466','Uncertain':'#b3ab99'};
 const regCol=g=>{if(REG_COL[g])return REG_COL[g];let h=0;for(const ch of String(g))h=(h*31+ch.charCodeAt(0))%360;return `hsl(${h} 42% 38%)`;};
 const CEN_ORDER=['c.1390–1400 (borderline)','15th c.','16th c.','17th c.','Undetermined'];
+// ---- Stars and other settings live in the page address (#stars=...&sstars=...) ----
+// readH reads a comma list from the address; readJ (below) reads a JSON value.
 const readH=k=>{const m=location.hash.match(new RegExp('(?:^#|&)'+k+'=([^&]*)'));return new Set(m&&m[1]?decodeURIComponent(m[1]).split(',').filter(Boolean):[]);};
+// Shared state: SFAV = starred scene/folio images, FAV = starred manuscripts,
+// LAB = your labels, ORD = custom order, CHAP/CHP = chapter assignments, WM = working-master notes.
 let SAVED=null;const WM={};const CHAP={};let CHP={};const CMP=[];const readFav=()=>readH('stars');let SFAV=readH('sstars');
 let FAV=readFav();
 const readJ=k=>{const m=location.hash.match(new RegExp('(?:^#|&)'+k+'=([^&]*)'));try{return m&&m[1]?JSON.parse(decodeURIComponent(m[1])):{};}catch(e){return {};}};
 CHP=readJ('chp');let LAB=readJ('lab'),ORD=readJ('ord'),TV=readJ('tv'),CPR=readJ('cpr'),IO=readJ('io');
+// A manuscript is starred if it is in FAV (page address OR the Starred Manuscripts tab).
 const isFav=id=>FAV.has(id);
+// Writes all settings back into the page address so a bookmark keeps them.
 const saveFav=()=>{const p=[];if(FAV.size)p.push('stars='+encodeURIComponent([...FAV].join(',')));if(SFAV.size)p.push('sstars='+encodeURIComponent([...SFAV].join(',')));if(Object.keys(LAB).length)p.push('lab='+encodeURIComponent(JSON.stringify(LAB)));if(Object.keys(ORD).length)p.push('ord='+encodeURIComponent(JSON.stringify(ORD)));if(Object.keys(IO).length)p.push('io='+encodeURIComponent(JSON.stringify(IO)));if(Object.keys(CPR).length)p.push('cpr='+encodeURIComponent(JSON.stringify(CPR)));if(Object.keys(CHP).length)p.push('chp='+encodeURIComponent(JSON.stringify(CHP)));if(Object.keys(TV).length)p.push('tv='+encodeURIComponent(JSON.stringify(TV)));const h=p.length?'#'+p.join('&'):'';try{history.replaceState(null,'',location.pathname+location.search+h);}catch(e){location.hash=h;}if(typeof chkSaved==='function')chkSaved();};
+// Tiny helpers: $ = getElementById, esc = make text safe to put inside HTML, siteMsg = show a notice at the top.
 const $=id=>document.getElementById(id);
 const siteMsg=s=>{const e=$('site-msg');if(e){e.textContent=s;e.hidden=!s;}};
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+// NS = which tag chip is selected in the top "Starred manuscripts" box.
+// ---- Google Drive image/preview helpers: turn a Drive link into a thumbnail and a preview link ----
 const NS={tag:''};
 function driveInfo(u){if(!u)return null;let m=u.match(/\/(file|presentation|document|spreadsheets)\/d\/([\w-]{20,})/)||u.match(/[?&]id=([\w-]{20,})/);
   if(!m)return null;const kind=m.length===3?m[1]:'file',id=m.length===3?m[2]:m[1];
@@ -273,6 +318,9 @@ function imgItem(x){const label=esc([x.folio,x.scene].filter(Boolean).join(' · 
   return `<li>${preview(x.link,label)}
   ${x.link?`<a href="${esc(x.link)}" target="_blank" rel="noopener">${label} ↗</a>`:label}${x.type?` <span class="ntag">${esc(x.type)}</span>`:''}
   ${x.obs?`<div class="small"><b>Obs</b> ${esc(x.obs)}</div>`:''}${x.interp?`<div class="small"><b>Interp</b> ${esc(x.interp)}</div>`:''}</li>`;}
+// ---- Top "Starred manuscripts" box ----
+// Reads the Starred Manuscripts tab (via msStarList). Only the column named
+// "note (appears on site)" is shown; any other column (e.g. "notes") is never displayed.
 function renderNotes(){setTimeout(()=>typeof notesStats==='function'&&notesStats(),0);
   const byId=new Map(D.map(r=>[r.id,r]));
   const all=msStarList();
@@ -295,12 +343,14 @@ function renderNotes(){setTimeout(()=>typeof notesStats==='function'&&notesStats
     <div class="nact">${byId.has(i.id)?`<button data-show="${esc(i.id)}">Show in table</button>`:''}<span class="faint small">${esc(i.id)}</span></div></article>`).join(''):'<p class="muted">Star a manuscript in the table, or add a row to the Starred Manuscripts tab of your sheet, to see it here.</p>';
 }
 $('sheet-link').href='https://docs.google.com/spreadsheets/d/1Xy258S_qX8ioGQyaftq02O2XKHkcuR9ylcWEVsEGZvk/edit';
+// Opens the pop-up image/PDF viewer.
 function openViewer(b){$('viewer-title').textContent=b.dataset.title;$('viewer-open').href=b.dataset.link||b.dataset.view;$('viewer-frame').src=b.dataset.view;$('viewer').showModal();}
 document.addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-cpr]');if(!c)return;const k=c.dataset.cpr;if(c.value)CPR[k]=+c.value;else delete CPR[k];saveFav();if(k==='__ms')renderNotes();else if(k==='__s'||k==='__f')renderSceneStarred();else{const w=c.closest('.scene-body');if(w)sceneRefresh(w);}});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-io]');if(!b)return;const k=b.dataset.io;if(IO[k])delete IO[k];else IO[k]=1;saveFav();if(k==='__s'||k==='__f')renderSceneStarred();else{const w=b.closest('.scene-body');if(w)sceneRefresh(w);}});
 document.addEventListener('click',e=>{if(e.target.id!=='nview')return;if(TV.__ms)delete TV.__ms;else TV.__ms=1;saveFav();renderNotes();});
 $('ncards').addEventListener('click',e=>{const b=e.target.closest('.thumb');if(!b)return;openViewer(b);});
 $('viewer-close').onclick=()=>$('viewer').close();$('viewer').addEventListener('close',()=>{$('viewer-frame').src='about:blank';});
+// ---- CSV reading: parseCSVraw returns plain rows; parseCSV turns each row into an object keyed by lower-case column names ----
 function parseCSVraw(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}else if(c==='"')q=true;else if(c===','){row.push(f);f='';}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f='';}else f+=c;}if(f||row.length){row.push(f);rows.push(row);}return rows;}
 function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
   if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}
@@ -308,12 +358,16 @@ function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.lengt
   if(f||row.length){row.push(f);rows.push(row);}
   const h0=(rows.shift()||[]).map(x=>x.trim());const h=h0.map(x=>x.toLowerCase());
   const out=rows.map(r=>Object.fromEntries(h.map((k,j)=>[k,(r[j]||'').trim()]))).filter(r=>r.id&&!r.id.startsWith('(example)'));out.cols=h.filter(Boolean);out.raw=h0;return out;}
+// Tab names the site handles specially (or ignores). They are never drawn as generic card sections.
 const RESERVED=['working master','chapter assignments','notes','images','edits','questions','how to use','title subheading','starred scenes','starred manuscripts'];
+// XS = everything loaded from the sheet's tabs (XS.tabs) plus the on-screen state of each section.
 const XS={tabs:[],tag:{},cf:{},open:new Set(),scene:{}};
 const CITE=['editor','place','publication title','publisher','year','extra'];const FIELD_ORDER=[...CITE,'note','notes'];
 const NOTES_SEC=document.getElementById('notes-sec');
+// The sheet's address, used for the "Open Google Sheet" buttons.
 const SHEET='https://docs.google.com/spreadsheets/d/1Xy258S_qX8ioGQyaftq02O2XKHkcuR9ylcWEVsEGZvk/edit';
 const tabUrl=t=>SHEET.replace(/#.*$/,'')+(t.gid?'#gid='+t.gid:'');
+// Draws a "text" or "image" band (tabs named text: / image:).
 function bandSec(t){const open=t.open?' open':'';
   let sub='';if(t.kind==='image'&&t.drop&&t.lines.length){const f=t.lines[0];sub=`<p class="xs-sub">${esc([f[0],f[1]].filter(Boolean).join(' '))}</p>`;t={...t,lines:t.lines.slice(1)};}
   const body=t.kind==='text'?`<div class="xs-text">${t.lines.map(l=>l.trim()?`<p>${esc(l)}</p>`:'').join('')}</div>`
@@ -322,8 +376,12 @@ function bandSec(t){const open=t.open?' open':'';
   if(t.kind==='image')return `<section class="xs-image"><div class="wrap">${body}</div></section>`;
   return `<section class="xs-band"><div class="wrap notes-sec"><details${open}><summary><h2>${esc(t.title)}</h2></summary>${body}</details></div></section>`;}
 
+// ---- Scenes and folios ----
+// Only rows whose Status is verified/validated are shown.
 const SCENE_OK=['verified','validated'];
 const hkey=h=>(String(h||'').trim().split(/\s+/)[0]||'').toLowerCase().replace(/[?]/g,'');
+// Turns the raw rows of a Scene/Folios tab into card objects: finds the image link, builds the thumbnail,
+// and fills date/region/institution from the catalogue (D) using the manuscript_id.
 function sceneRows(raw,gid,fol){const lim=+(new URLSearchParams(location.search).get('scenerows'))||0;
   const hd=(raw[0]||[]).map(hkey);const fcols=(raw[0]||[]).map((h,i)=>{const m=/^\s*filter\s*:\s*(.+?)\s*$/i.exec(h||'');return m?{n:m[1],i}:null;}).filter(Boolean);let body=raw.slice(fol?1:2).map((r,i)=>({r,row:i+(fol?2:3)})).filter(x=>x.r.some(c=>(c||'').trim()));if(fol){const fi=hd.indexOf('folio'),ii=hd.indexOf('image_link'),i2=hd.indexOf('image');body=body.filter(x=>(fi>=0&&(x.r[fi]||'').trim())||(ii>=0&&(x.r[ii]||'').trim())||(i2>=0&&/^https?:/.test((x.r[i2]||'').trim())));}if(lim)body=body.slice(0,lim);
   return body.map(({r,row})=>{const o={};hd.forEach((k,i)=>{if(k&&!(k in o))o[k]=(r[i]||'').trim();});
@@ -337,12 +395,14 @@ function sceneRows(raw,gid,fol){const lim=+(new URLSearchParams(location.search)
     return{f:Object.fromEntries(fcols.map(c=>[c.n,(r[c.i]||'').trim()]).filter(x=>x[1])),sub:o.subscene||'',key:gid+':'+id+'~'+(o.folio||row),gid,row,id,folio:o.folio,scene:o.scene_title||(fol?(o.scene||o.subject||''):''),status:fol?'verified':(o.status||'').toLowerCase(),arch:(o.architecture||'').trim().toLowerCase(),desc:o.notes||'',
       title:cat.title||o.manuscript_title||'',inst:cat.institution||o.institution||'',shelf:cat.shelfmark||'',date:dt,year:cat.year_start||parseInt(dt)||9999,
       century:cat.century||'',region:cat.region||o.place||'',link:o.catalogue_link||cat.url||'',thumb,full};});}
+// If a Drive thumbnail fails to load, retries a few times using an alternate Google image address.
 function imgRetry(i){const n=+(i.dataset.r||0);if(n>=5)return;i.dataset.r=n+1;let u=i.src.replace(/[&?]_r=\d+$/,'');const m=/googleusercontent\.com\/d\/([^=?&]+)=w800/.exec(u)||/drive\.google\.com\/thumbnail\?id=([^&]+)&sz=w800/.exec(u);if(m&&n%2===0)u=/googleusercontent/.test(u)?`https://drive.google.com/thumbnail?id=${m[1]}&sz=w800`:`https://lh3.googleusercontent.com/d/${m[1]}=w800`;setTimeout(()=>{i.src=u+(u.includes('?')?'&':'?')+'_r='+(n+1);},1000*(n+1)+Math.random()*1500);}
 window.imgRetry=imgRetry;
 const gs=k=>CPR[k]?` style="--cols:${+CPR[k]}"`:'';
 const cprSel=k=>`<select data-cpr="${esc(k)}" aria-label="Cards per row"><option value="">Per row: auto</option>${[2,3,4,5,6].map(n=>`<option value="${n}"${+CPR[k]===n?' selected':''}>Per row: ${n}</option>`).join('')}</select>`;
 const labHtml=r=>{const L=LAB[r.key]||[];return `<div class="labs">${L.map(l=>`<span class="ntag">${esc(l)} <button class="lab-x" data-key="${esc(r.key)}" data-l="${esc(l)}" aria-label="Remove label ${esc(l)}">×</button></span>`).join('')}<input class="lab-in" data-key="${esc(r.key)}" placeholder="+ label" aria-label="Add label"></div>`;};
 const ioBtn=k=>`<button class="btn ghost" type="button" data-io="${esc(k)}">${IO[k]?'Show text':'Images only'}</button>`;
+// Card and table drawing for scene/folio images (sceneCard = card, starTable/starTbl = table views).
 function sceneCard(r,t,sg){if(!IO[sg||t.name])return sceneCardFull(r,t,sg);const on=SFAV.has(r.key);const mine=!sg&&t&&(XS.scene[t.name]||{}).sort==='mine';
   return `<article class="scard io" data-key="${esc(r.key)}"${sg?` data-sg="${sg}" draggable="true" style="cursor:grab"`:''}${mine?' draggable="true" style="cursor:grab"':''}><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener" title="${esc([r.title||r.id,r.folio].filter(Boolean).join(', '))}"><img src="${esc(r.thumb)}" alt="${esc([r.title||r.id,r.folio].filter(Boolean).join(', '))}" loading="lazy" onerror="imgRetry(this)"></a><button class="star${on?' on':''}" data-sfav="${esc(r.key)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(r.id)}" title="${on?'Unstar':'Star'}">${on?'★':'☆'}</button><button class="cmpb" data-cmp="${esc(r.key)}" title="Add to compare">&#8644;</button>${on?`<button class="objb" data-obj="${esc(r.key)}" title="Object page">i</button>`:''}</article>`;}
 function sceneCardFull(r,t,sg){const on=SFAV.has(r.key);const mine=!sg&&t&&(XS.scene[t.name]||{}).sort==='mine';return `<article class="scard" data-key="${esc(r.key)}"${sg?` data-sg="${sg}" draggable="true" style="cursor:grab"`:''}${mine?' draggable="true" style="cursor:grab"':''}><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)"></a><h3><button class="star${on?' on':''}" data-sfav="${esc(r.key)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(r.id)}" title="${on?'Unstar':'Star'}">${on?'★':'☆'}</button><button class="cmpb" data-cmp="${esc(r.key)}" title="Add to compare">&#8644;</button>${on?`<button class="cmpb objb" data-obj="${esc(r.key)}" title="Object page">Object page</button>`:''}${esc(r.title||r.id)} <span class="t-shelf">${esc(r.id)}</span></h3><p class="meta">${[r.date,r.region,r.inst].filter(Boolean).map(esc).join(' · ')}</p>${r.folio?`<p class="meta">folio ${esc(r.folio)}</p>`:''}${r.scene?`<p>${esc(r.scene)}</p>`:''}${r.arch?`<p class="meta"><b>${esc(r.arch)}</b>${r.desc?': '+esc(r.desc):''}</p>`:''}<p class="small">${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Catalogue page ↗</a> · `:''}<a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Sheet row ↗</a></p>${labHtml(r)}</article>`;}
@@ -350,6 +410,7 @@ function starTable(t,all){const st=all.filter(r=>SFAV.has(r.key));
   const body=st.length?`<div class="tbl-wrap"><table class="cat"><thead><tr><th></th><th>Image</th><th>Manuscript</th><th>Folio</th><th>Date</th><th>Region</th><th>Architecture</th><th>Description</th><th>Sheet</th></tr></thead><tbody>${st.map(r=>`<tr><td><button class="star on" data-sfav="${esc(r.key)}" aria-label="Unstar" title="Unstar">★</button></td><td><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)" style="width:72px;height:72px;object-fit:cover;display:block"></a></td><td>${esc(r.title||r.id)}<br><span class="t-shelf">${esc(r.id)}</span></td><td>${esc(r.folio)}</td><td>${esc(r.date)}</td><td>${esc(r.region)}</td><td>${esc(r.arch)}</td><td>${esc(r.desc)}</td><td><a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Row ↗</a></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No starred images in this scene yet. Click a star on an image below.</p>';
   const so=(XS.scene[t.name]||{}).so;return `<details class="scene-starred nimgs" data-starred="${esc(t.name)}"${so?' open':''}><summary><b>Starred in this scene</b> <span class="muted">${st.length}</span></summary>${st.length?'<p style="margin:var(--space-2) 0"><button class="btn ghost" data-csv="starred">Export starred CSV</button></p>':''}${body}</details>`;}
 const mineCmp=t=>{const o=ORD[t.name]||[];const ix=k=>{const i=o.indexOf(k);return i<0?1e6:i;};return (a,b)=>ix(a.key)-ix(b.key)||a.year-b.year;};
+// Builds one scene's filters, search box, view toggle and cards. State is kept in XS.scene[tab name].
 function sceneView(t){const st=XS.scene[t.name]||(XS.scene[t.name]={q:'',century:'',region:'',inst:'',arch:'',sort:'date',fav:false,f:{},view:TV[t.name]?'table':''});if(!st.f)st.f={};
   const all=t.srows.filter(r=>SCENE_OK.includes(r.status));
   const uniq=k=>[...new Set(all.map(r=>r[k]).filter(Boolean))].sort();
@@ -363,15 +424,19 @@ function sceneView(t){const st=XS.scene[t.name]||(XS.scene[t.name]={q:'',century
   const bar=`<div class="scene-f" data-scene="${esc(t.name)}">${chips('century','Century')}${chips('region','Region')}${chips('sub','Subscene')}${fnames.map(n=>chips('f:'+n,n)).join('')}${chips('arch','Architecture')}${(()=>{const v=[...new Set(all.flatMap(r=>LAB[r.key]||[]))].sort();return v.length?`<div class="frow"><span class="flabel">My labels</span><div class="chips">${v.map(x=>`<button class="chip" data-chip="lab" data-v="${esc(x)}" aria-pressed="${st.lab===x}">${esc(x)} <span class="n">${all.filter(r=>(LAB[r.key]||[]).includes(x)).length}</span></button>`).join('')}</div></div>`:'';})()}<div class="frow"><span class="flabel">Refine</span>${instSel}<select data-k="sort" aria-label="Sort"><option value="date"${st.sort==='date'?' selected':''}>Sort: date</option><option value="ms"${st.sort==='ms'?' selected':''}>Sort: manuscript</option><option value="inst"${st.sort==='inst'?' selected':''}>Sort: institution</option><option value="mine"${st.sort==='mine'?' selected':''}>Sort: my order (drag cards)</option></select><input type="search" data-k="q" value="${esc(st.q)}" placeholder="Search…" aria-label="Search"><label class="tog"><input type="checkbox" data-k="fav"${st.fav?' checked':''}> <span class="star-ic">★</span> Starred only</label><button class="btn" data-csv>Export CSV</button><button class="btn ghost" data-csv="mine" title="Labels and order, to paste into your sheet">Export labels &amp; order</button>${st.view==='table'?'':cprSel(t.name)+ioBtn(t.name)}<button class="btn ghost" data-view="1">${st.view==='table'?'Card view':'Table view'}</button><span class="count">${rows.length} of ${all.length} images</span></div></div>`;
   if(st.view==='table'){const mine=st.sort==='mine';const tb=rows.length?`<div class="tbl-wrap"><table class="cat"><thead><tr><th></th><th>Image</th><th>Manuscript</th><th>Folio</th><th>Date</th><th>Region</th><th>Institution</th><th>Architecture</th><th>Labels</th><th>Links</th></tr></thead><tbody>${rows.map(r=>`<tr data-key="${esc(r.key)}"${mine?' draggable="true" style="cursor:grab"':''}><td><button class="star${SFAV.has(r.key)?' on':''}" data-sfav="${esc(r.key)}" aria-pressed="${SFAV.has(r.key)}" aria-label="Star ${esc(r.id)}">${SFAV.has(r.key)?'★':'☆'}</button></td><td><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)" style="width:72px;height:72px;object-fit:cover;display:block"></a></td><td>${esc(r.title||r.id)}<br><span class="t-shelf">${esc(r.id)}</span></td><td>${esc(r.folio)}</td><td>${esc(r.date)}</td><td>${esc(r.region)}</td><td>${esc(r.inst)}</td><td>${r.arch?'<b>'+esc(r.arch)+'</b>':''}${r.desc?(r.arch?': ':'')+esc(r.desc):''}</td><td>${labHtml(r)}</td><td class="small">${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Catalogue ↗</a><br>`:''}<a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Sheet row ↗</a></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No verified images match.</p>';return starTable(t,all)+bar+tb;}
   return starTable(t,all)+bar+`<div class="scene-grid"${gs(t.name)}>${rows.map(r=>sceneCard(r,t)).join('')||'<p class="muted">No verified images match.</p>'}</div>`;}
+// Wraps a scene (or folios) view in its collapsible section.
 function sceneSec(t,ti){return `<section class="xs-band"><div class="wrap notes-sec" style="--sec:#2f7d6b"><details${XS.open.has(t.name)?' open':''} data-sec="${esc(t.name)}"><summary><h2>${esc(t.title)}</h2> <span class="muted">${(()=>{const o=t.srows.filter(r=>SCENE_OK.includes(r.status));return t.grp==='folios'?o.length+' folios':o.length+' images · '+new Set(o.map(r=>r.id)).size+' manuscripts';})()}</span></summary><div class="notes-bar"><a class="btn ghost" href="${esc(tabUrl(t))}" target="_blank" rel="noopener">Open Google Sheet ↗</a> <button class="btn ghost" data-opentab="scenes" type="button">Open Starred Scenes tab</button></div><div class="scene-body" data-scene="${esc(t.name)}">${sceneView(t)}</div></details></div></section>`;}
 function sceneRefresh(wrap,focus){const t=XS.tabs.find(x=>x.name===wrap.dataset.scene);wrap.innerHTML=sceneView(t);if(focus){const n=wrap.querySelector(`[data-k="${focus.k}"]`);if(n){n.focus();if(focus.pos!=null)n.setSelectionRange(focus.pos,focus.pos);}}}
 function sceneUpdate(el){const wrap=el.closest('.scene-body');const t=XS.tabs.find(x=>x.name===wrap.dataset.scene);const st=XS.scene[t.name];st[el.dataset.k]=el.type==='checkbox'?el.checked:el.value;sceneRefresh(wrap,{k:el.dataset.k,pos:el.selectionStart});}
+// The "Starred scenes" / "Starred folios" lists and the TSV the copy buttons produce.
 function starredList(g){g=g||'__s';const out=[];XS.tabs.forEach(t=>{if(t.kind!=='scene'||(t.grp==='folios'?'__f':'__s')!==g)return;t.srows.filter(r=>SFAV.has(r.key)).forEach(r=>out.push([t,r]));});const o=ORD[g==='__f'?'__starred_f':'__starred']||[];const ix=k=>{const i=o.indexOf(k);return i<0?1e6:i;};return out.map((x,i)=>[x,i]).sort((a,b)=>ix(a[0][1].key)-ix(b[0][1].key)||a[1]-b[1]).map(x=>x[0]);}
 function starTbl(out,g){return `<div class="tbl-wrap"><table class="cat"><thead><tr><th></th><th>Image</th><th>Scene</th><th>Manuscript</th><th>Folio</th><th>Date</th><th>Region</th><th>Institution</th><th>Architecture</th><th>Labels</th><th>Links</th></tr></thead><tbody>${out.map(([t,r])=>`<tr data-key="${esc(r.key)}" data-sg="${g}" draggable="true" style="cursor:grab"><td><button class="star on" data-sfav="${esc(r.key)}" aria-label="Unstar">★</button></td><td><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)" style="width:72px;height:72px;object-fit:cover;display:block"></a></td><td>${esc(t.title)}</td><td>${esc(r.title||r.id)}<br><span class="t-shelf">${esc(r.id)}</span></td><td>${esc(r.folio)}</td><td>${esc(r.date)}</td><td>${esc(r.region)}</td><td>${esc(r.inst)}</td><td>${r.arch?'<b>'+esc(r.arch)+'</b>':''}${r.desc?(r.arch?': ':'')+esc(r.desc):''}</td><td>${labHtml(r)}</td><td class="small">${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Catalogue ↗</a><br>`:''}<a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Sheet row ↗</a></td></tr>`).join('')}</tbody></table></div>`;}
 function sceneStarredHtml(g){g=g||'__s';const out=starredList(g);
   const n=out.length;return n?`<h3 style="margin:var(--space-5) 0 var(--space-3)">${g==='__f'?'Starred folios':'Starred scene images'} <span class="muted">${n}</span> <button class="btn ghost" data-sview="${g}" type="button">${TV[g]?'Card view':'Table view'}</button> ${TV[g]?'':cprSel(g)+' '+ioBtn(g)}</h3><p class="small muted" style="margin:0 0 var(--space-3)">Drag cards to set your own order for this section.</p>${TV[g]?starTbl(out,g):`<div class="scene-grid"${gs(g)}>${out.map(([t,r])=>`<div>${IO[g]?'':`<p class="small muted" style="margin:0 0 4px">${esc(t.title)}</p>`}${sceneCard(r,t,g)}</div>`).join('')}</div>`}`:'';}
+// The four stat boxes at the top of Section 4.
 function notesStats(){const el=$('notes-stats');if(!el)return;const ms=FAV.size;const wn=msStarList().filter(x=>x.note).length;
   el.innerHTML=[[ms,'starred manuscripts'],[typeof starredList==='function'?starredList('__s').length:SFAV.size,'starred scene images'],[typeof starredList==='function'?starredList('__f').length:0,'starred folios'],[wn,'with notes']].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');}
+// Redraws every "starred" display (boxes at the top and Section 4). Extended again near the bottom of this file.
 function renderSceneStarred(){notesStats();{const e=$('scene-sum');if(e)e.textContent=starredList('__s').length+' starred';const f=$('folio-sum');if(f)f.textContent=starredList('__f').length+' starred';const fe=$('folio-starred');if(fe)fe.innerHTML=sceneStarredHtml('__f')||'<p class="muted">No starred folios yet.</p>';}document.querySelectorAll('.dup-starred-body').forEach(d=>{d.innerHTML=sceneStarredHtml('__s')||'<p class="muted">No starred scene images yet.</p>';});const el=$('scene-starred');if(el)el.innerHTML=(SFAV.size||Object.keys(LAB).length?'<p style="margin:var(--space-3) 0"><button class="btn" id="copy-scene-rows">Copy starred scene rows for sheet</button> <button class="btn ghost" data-opentab="scenes" type="button">Open Starred Scenes tab</button> <span class="small muted" id="copy-scene-msg">Paste over A2 of a tab named Starred Scenes to make them permanent.</span></p>':'')+(sceneStarredHtml('__s')||'<p class="muted">No starred scene images yet.</p>');}
 function sceneRowsTsv(){const out=[];const sp={},sf={};starredList('__s').forEach((x,i)=>{sp[x[1].key]=i+1;});starredList('__f').forEach((x,i)=>{sf[x[1].key]=i+1;});const hs=!!ORD.__starred,hf=!!ORD.__starred_f;XS.tabs.forEach(t=>{if(t.kind!=='scene')return;const all=t.srows.filter(r=>SCENE_OK.includes(r.status)).sort(mineCmp(t));const has=!!ORD[t.name];all.forEach((r,i)=>{if(SFAV.has(r.key)||(LAB[r.key]||[]).length)out.push([r.key,t.title,r.id,r.folio,(LAB[r.key]||[]).join('; '),has?i+1:'',hs&&sp[r.key]?sp[r.key]:'',hf&&sf[r.key]?sf[r.key]:''].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t'));});});return out.join('\n');}
 document.addEventListener('click',async e=>{if(!e.target.closest('#copy-scene-rows'))return;const tsv=sceneRowsTsv();let ok=false;try{await navigator.clipboard.writeText(tsv);ok=true;}catch(err){const ta=document.createElement('textarea');ta.value=tsv;document.body.appendChild(ta);ta.select();try{ok=document.execCommand('copy');}catch(e2){}ta.remove();}
@@ -382,6 +447,7 @@ document.addEventListener('input',e=>{if(e.target.matches('.scene-f [data-k]')&&
 document.addEventListener('change',e=>{if(e.target.matches('.scene-f [data-k]')&&(e.target.type==='checkbox'||e.target.tagName==='SELECT'))sceneUpdate(e.target);});
 document.addEventListener('keydown',e=>{if(e.target.matches('.lab-in')&&e.key==='Enter'){const v=e.target.value.trim();if(!v)return;const k=e.target.dataset.key;const L=LAB[k]||(LAB[k]=[]);if(!L.includes(v))L.push(v);saveFav();sceneAllRefresh();}});
 document.addEventListener('click',e=>{const x=e.target.closest('.lab-x');if(x){const k=x.dataset.key;LAB[k]=(LAB[k]||[]).filter(l=>l!==x.dataset.l);if(!LAB[k].length)delete LAB[k];saveFav();sceneAllRefresh();}});
+// ---- Drag-to-reorder for starred cards and rows ----
 let DRAGK=null;
 document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('.scard[draggable],tr[data-key][draggable]');if(c){DRAGK=c.dataset.key;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',DRAGK);}});
 document.addEventListener('dragover',e=>{if(DRAGK&&e.target.closest&&e.target.closest('.scard[draggable],tr[data-key][draggable]'))e.preventDefault();});
@@ -391,6 +457,7 @@ document.addEventListener('drop',e=>{const c=e.target.closest&&e.target.closest(
   keys.splice(to,0,keys.splice(from,1)[0]);ORD[t.name]=keys;saveFav();sceneAllRefresh();});
 document.addEventListener('click',e=>{{const sv=e.target.closest('[data-sview]');if(sv){const g=sv.dataset.sview;if(TV[g])delete TV[g];else TV[g]=1;saveFav();renderSceneStarred();return;}}const v=e.target.closest('[data-view]');if(!v)return;const wrap=v.closest('.scene-body');const t=XS.tabs.find(x=>x.name===wrap.dataset.scene);const st=XS.scene[t.name];st.view=st.view==='table'?'':'table';if(st.view)TV[t.name]=1;else delete TV[t.name];saveFav();sceneRefresh(wrap);});
 document.addEventListener('dragend',()=>{DRAGK=null;});
+// ---- CSV export of a scene's rows ----
 const SCSV=['id','folio','scene','title','date','region','inst','century','arch','desc','status','link','full'];
 function mineCsv(wrap){const t=XS.tabs.find(x=>x.name===wrap.dataset.scene);const rows=t.srows.filter(r=>SCENE_OK.includes(r.status)).sort(mineCmp(t));const c=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
   const csv=[['position','manuscript_id','folio','labels','sheet_row'].map(c).join(','),...rows.map((r,i)=>[i+1,r.id,r.folio,(LAB[r.key]||[]).join('; '),r.row].map(c).join(','))].join('\n');
@@ -402,6 +469,7 @@ function sceneCsv(wrap,starredOnly){const t=XS.tabs.find(x=>x.name===wrap.datase
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=t.title.replace(/[^\w-]+/g,'_')+'.csv';a.click();}
 document.addEventListener('click',e=>{const cb=e.target.closest('[data-csv]');if(cb&&cb.dataset.csv==='mine'){mineCsv(cb.closest('.scene-body'));return;}if(cb){sceneCsv(cb.closest('.scene-body'),cb.dataset.csv==='starred');return;}const sb=e.target.closest('button[data-sfav]');if(sb){const k=sb.dataset.sfav;SFAV.has(k)?SFAV.delete(k):SFAV.add(k);saveFav();sceneAllRefresh();return;}
   const c=e.target.closest('.scene-f .chip');if(c){const wrap=c.closest('.scene-body');const st=XS.scene[wrap.dataset.scene];const k=c.dataset.chip,v=c.dataset.v;if(k.startsWith('f:')){const n=k.slice(2);st.f=st.f||{};st.f[n]=st.f[n]===v?'':v;}else st[k]=st[k]===v?'':v;sceneRefresh(wrap);}});
+// ---- Fill the page sections from the loaded tabs ----
 function renderScenes(){const ts=XS.tabs.filter(t=>t.kind==='scene'&&t.grp!=='folios');const h=$('scenes-head');h.hidden=!ts.length;
   const ok=ts.flatMap(t=>t.srows.filter(r=>SCENE_OK.includes(r.status)));
   $('scene-stats').innerHTML=[[ts.length,'scenes identified'],[ok.length,'verified images'],[new Set(ok.map(r=>r.id)).size,'manuscripts shown'],[ok.filter(r=>r.arch).length,'with architecture noted']].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
@@ -409,6 +477,7 @@ function renderScenes(){const ts=XS.tabs.filter(t=>t.kind==='scene'&&t.grp!=='fo
 function renderFolios(){const fs=XS.tabs.filter(t=>t.kind==='scene'&&t.grp==='folios');const b=$('folios-block');if(!b)return;b.hidden=!fs.length;const ok=fs.flatMap(t=>t.srows);
   $('folio-stats').innerHTML=[[ok.length,'selected folios'],[ok.filter(r=>r.arch).length,'with architecture noted'],[fs.length,'lists']].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   $('folio-list').innerHTML=fs.map(sceneSec).join('');}
+// Draws all other tabs (text, image and card sections) into #extra-sections.
 function renderExtra(){
   if(NOTES_SEC.parentNode)NOTES_SEC.remove();
   const hasNotes=XS.tabs.some(t=>t.kind==='notes');
@@ -440,7 +509,11 @@ function renderExtra(){
 $('extra-sections').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.sec){d.open?XS.open.add(d.dataset.sec):XS.open.delete(d.dataset.sec);}},true);
 $('extra-sections').addEventListener('click',e=>{const th=e.target.closest('.thumb');if(th){openViewer(th);return;}
   const c=e.target.closest('.xs-chips .chip');if(!c)return;const t=XS.tabs[+c.closest('.xs-chips').dataset.tab];XS.tag[t.name]=XS.tag[t.name]===c.dataset.tag?'':c.dataset.tag;renderExtra();});
+// Fetches one tab as raw CSV rows. Google answers these requests for any tab the sheet shares by link.
 async function getRaw(n){const t=await fetch(`https://docs.google.com/spreadsheets/d/1Xy258S_qX8ioGQyaftq02O2XKHkcuR9ylcWEVsEGZvk/gviz/tq?tqx=out:csv&headers=0&sheet=${encodeURIComponent(n)}&t=${Date.now()}`).then(r=>{if(!r.ok)throw 0;return r.text();});return parseCSVraw(t);}
+// MAIN LOADER. 1) read the list of tabs from the published link, 2) load the Manuscripts tab first
+// (scene rows look manuscripts up in it), 3) load every other tab in parallel, 4) draw everything.
+// Shows a message instead of a blank page if the tab list is empty or the manuscripts tab is missing.
 async function loadTabs(get){
   const html=await fetch('https://docs.google.com/spreadsheets/d/e/2PACX-1vRgwgcpdC_cX9C-dCVTFPWqyQ-pKOYhlXNwdXTWQ1am3vKQR5BWRjDfM3JDyrSXgwmlVb8r0JZNvg9P/pubhtml?t='+Date.now()).then(r=>r.text());
   const all=[...html.matchAll(/items\.push\(\{name: "((?:[^"\\]|\\.)*)", pageUrl: "[^"]*", gid: "(\d+)"/g)].map(m=>({name:m[1].replace(/\\x([0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\(.)/g,(_,h,u,c)=>h?String.fromCharCode(parseInt(h,16)):u?String.fromCharCode(parseInt(u,16)):c),gid:m[2]}));
@@ -478,6 +551,7 @@ async function loadTabs(get){
   if(sm2)try{const rr=await get(sm2.name,true);MSS.cols=rr.cols||[];MSS.fc=(rr.raw||[]).map(x=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean);rr.forEach(r=>{const k=String(r.id==null?'':r.id).trim();if(k){FAV.add(k);MSS.rows[k]={...r};}});}catch(e){}
   renderExtra();renderScenes();renderFolios();renderMs();renderSceneStarred();fixStars();SAVED=saveSig();SAVEDP=saveParts();chkSaved();
 }
+// ENTRY POINT. Reads the Images tab, kicks off loadTabs(), and loads the "title subheading" text.
 async function loadLive(){const SID='1Xy258S_qX8ioGQyaftq02O2XKHkcuR9ylcWEVsEGZvk';
   const get=n=>fetch(`https://docs.google.com/spreadsheets/d/${SID}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(n)}&t=${Date.now()}`).then(r=>{if(!r.ok)throw 0;return r.text();}).then(parseCSV);
   try{const [im]=await Promise.all([get('Images')]);
@@ -504,14 +578,19 @@ $('copy-new').onclick=async()=>{const tsv=msStarTsv();
   try{await navigator.clipboard.writeText(tsv);ok=true;}catch(e){try{ok=document.execCommand('copy');}catch(e2){}}
   $('copy-new').textContent=ok?'Copied. Paste over A2 of the Starred Manuscripts tab':'Select the text below and copy it';
   setTimeout(()=>{$('copy-new').textContent='Copy starred manuscripts for sheet';},4000);};
+// render() = redraw the top Starred manuscripts box.
 function render(){renderNotes();}
 
+// The next section: the "not saved to your sheet yet" bar, chapter lists, compare pop-up, the object page,
+// the Working Master table and the chapter outline. They all work from starred items.
 /* save reminder, chapters, compare */
 let SAVEDISMISS=null;const TABGID={};let SAVEDP=null;
+// Text that the copy buttons put on the clipboard: starred scenes, chapters, and starred manuscripts (one paste per sheet tab).
 function saveParts(){return{s:sceneRowsTsv(),c:chapterTsv(),m:msStarTsv()};}
 const TABRX={scenes:/^starred scenes$/i,mss:/^(manuscripts?\s*:\s*starred(\s+manuscripts)?|starred manuscripts)$/i,chap:/^chapter assignments$/i,wm:/^working master$/i};
 function starTabUrl(w){const base=SHEET.replace(/#.*$/,'');const k=Object.keys(TABGID).find(n=>TABRX[w].test(n));return k?base+'#gid='+TABGID[k]:(w==='mss'?base+'#gid=811632523':w==='scenes'?base+'#gid=956038499':base);}
 function fixStars(){const all=new Set();XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(r=>all.add(r.key));});const nz=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const nf=v=>nz(v).replace(/^FOL/,'').replace(/^0+/,'');[...SFAV].forEach(k=>{if(all.has(k))return;const m=/^(\d+):(.*)~(.*)$/.exec(k);if(!m)return;const t=XS.tabs.find(q=>q.kind==='scene'&&q.gid===m[1]);if(!t)return;const nm=nz(m[2]),fw=nz(m[2].split(/\s+/)[0]),fo=nf(m[3]);const c=t.srows.filter(r=>nf(r.folio)===fo);const hit=c.find(r=>nz(r.id).includes(nm)||nz(r.title).includes(nm))||c.find(r=>fw.length>=4&&nz(r.id).includes(fw));if(hit){SFAV.delete(k);SFAV.add(hit.key);}});}
+// Shows the black bar at the bottom when your stars differ from what the sheet already holds.
 function chkSaved(){const b=$('savebar');if(!b||SAVED===null)return;const cur=saveSig();const dirty=cur!==SAVED;b.hidden=!dirty||SAVEDISMISS===cur;$('save-open').href=(SHEET.replace(/#.*$/,''));
  if(!SAVEDP)return;const p=saveParts(),d={s:p.s!==SAVEDP.s,c:p.c!==SAVEDP.c,m:p.m!==SAVEDP.m};d.w=d.s||d.m;
  b.querySelectorAll('[data-grp]').forEach(g=>{g.hidden=!d[g.dataset.grp];});
@@ -541,6 +620,7 @@ function rowByKey(k){for(const t of XS.tabs){if(t.kind!=='scene')continue;const 
 function cmpSync(){document.querySelectorAll('.cmpb').forEach(b=>b.classList.toggle('on',CMP.includes(b.dataset.cmp)));const f=$('cmpfab');f.hidden=!CMP.length;f.textContent='Compare ('+CMP.length+')';}
 function cmpShow(){$('cmpgrid').innerHTML=CMP.map(k=>{const x=rowByKey(k);if(!x)return'';const r=x[1];return `<div><img src="${esc(r.full||r.thumb)}" alt="" onerror="this.src='${esc(r.thumb)}'"><p><b>${esc(r.title||r.id)}</b> ${esc(r.id)}</p><p>${[r.folio&&'folio '+r.folio,r.date,r.region,r.inst].filter(Boolean).map(esc).join(' · ')}</p>${r.scene?`<p>${esc(r.scene)}</p>`:''}${r.arch?`<p><b>${esc(r.arch)}</b></p>`:''}<button class="btn ghost" data-cmprm="${esc(k)}">Remove</button></div>`;}).join('');}
 const _rss=renderSceneStarred;
+// Chapter assignments for one image: from the "Chapter Assignments" tab plus ones added on the page.
 function chapsFor(k){const m=new Map();(CHAP[k]||[]).forEach(x=>m.set(x.c,{c:x.c,o:x.o,cap:x.cap,src:'sheet'}));(CHP[k]||[]).forEach(x=>m.set(x[0],{c:x[0],o:x[1],cap:(m.get(x[0])||{}).cap||'',src:'page'}));return[...m.values()];}
 function chapterTsv(){const keys=new Set([...Object.keys(CHAP),...Object.keys(CHP)]);const out=[];keys.forEach(k=>chapsFor(k).forEach(x=>out.push([k,x.c,x.o||'',x.cap||''].map(v=>String(v).replace(/[\t\n]/g,' ')).join('\t'))));return out.sort().join('\n');}
 function saveSig(){return sceneRowsTsv()+'\n--\n'+chapterTsv()+'\n--\n'+msStarTsv();}
@@ -560,30 +640,42 @@ function chapRender(){let d=$('chap-det');if(!d){const secs=[...document.querySe
 
 const WMF={dup:false};
 const wnz=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const wnf=v=>{v=wnz(v).replace(/^FOL/,'').replace(/^0+/,'');return v==='NONE'?'':v;};
+// Working Master: one row per starred image, joined with the Working Master tab (observation, interpretation, notes).
 function wmRows(){const A=[];XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(r=>A.push([t,r]));});const out=[];A.forEach(([t,r])=>{if(!SFAV.has(r.key))return;const same=A.filter(([t2,r2])=>r2!==r&&wnz(r2.id)===wnz(r.id)&&wnf(r2.folio)===wnf(r.folio));const sib=[...new Set(A.filter(([t2,r2])=>wnz(r2.id)===wnz(r.id)&&wnf(r2.folio)!==wnf(r.folio)&&wnf(r2.folio)).map(([t2,r2])=>r2.folio))].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));out.push({t,r,same:[...new Set(same.map(x=>x[0].title))],nsame:same.length,sib,w:WM[r.key]||null});});msWmRows(out);return out.sort((a,b)=>String(a.r.id).localeCompare(String(b.r.id))||String(a.r.folio).localeCompare(String(b.r.folio),undefined,{numeric:true}));}
 function wmTsv(){const bib=XS.tabs.filter(q=>q.kind==='cards'&&/bibliograph/i.test(q.name)).flatMap(q=>q.rows);return wmRows().map(({t,r,w})=>{const nd=(r.id||'').toLowerCase();const bm=nd?bib.filter(b=>Object.values(b).join(' ').toLowerCase().includes(nd)).map(b=>b.title||b.id):[];const ch=chapsFor(r.key).sort((a,b)=>a.o-b.o).map(c=>c.c+(c.o?' ('+c.o+')':'')).join('; ');w=w||{};return[r.key,t.grp==='folios'?'folio list':t.grp==='ms'?'manuscript':'scene',t.title,r.title||'',r.id||'',r.folio||'',r.date||'',r.region||'',r.inst||'',r.scene||'',r.arch||'',r.desc||'',(LAB[r.key]||[]).join('; '),ch,r.full||r.link||'',r.link||'',bm.join('; '),w.observation||'',w.interpretation||'',w.notes||'',w.figure_no||''].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t');}).join('\n');}
 function wmRender(){let d=$('wm-det');if(!d){const L=[...document.querySelectorAll('#extra-sections > section')];const a=L.find(x=>{const h=x.querySelector('summary h2');return h&&/59g miniatures/i.test(h.textContent);})||L.filter(x=>x.id!=='wm-sec').pop();if(!a)return;const w=document.createElement('section');w.className='wrap notes-sec';w.id='wm-sec';w.style.setProperty('--sec','#b0702a');w.innerHTML='<details id="wm-det"><summary><h2>Working Master</h2> <span class="muted" id="wm-sum"></span></summary><div id="wm-body"></div></details>';a.after(w);}
  const rows=wmRows();const shown=rows.filter(x=>!WMF.dup||x.nsame||false);const dups=rows.filter(x=>x.nsame).length;const nw=rows.filter(x=>!x.w).length;
  $('wm-sum').textContent=rows.length+' starred'+(dups?' · '+dups+' multi-placed':'')+(nw?' · '+nw+' not in sheet yet':'');
  $('wm-body').innerHTML=`<p><label><input type="checkbox" id="wm-dup" ${WMF.dup?'checked':''}> Multi-placed only</label> &nbsp; <button class="btn ghost" id="wm-copy">Copy master rows</button> <button class="btn ghost" data-opentab="wm" type="button">Open Working Master tab</button></p>`+(shown.length?`<div class="tbl-wrap"><table class="cat"><thead><tr><th>Manuscript</th><th>Folio</th><th>Scene</th><th>Placed in</th><th>Other folios, same manuscript</th><th>Observation</th><th>Interpretation</th><th>Notes</th><th>Fig.</th><th>Sheet</th></tr></thead><tbody>${shown.map(({t,r,same,nsame,sib,w})=>`<tr><td>${esc(r.id)}</td><td>${esc(r.folio||'')}</td><td>${esc(r.scene||'')}</td><td>${nsame?`<b>${nsame+1} places</b>: ${esc([t.title,...same].join('; '))}`:esc(t.title)}</td><td>${sib.length?esc(sib.length+': '+sib.slice(0,12).join(', ')+(sib.length>12?' ...':'')):''}</td><td>${esc(w?w.observation:'')}</td><td>${esc(w?w.interpretation:'')}</td><td>${esc(w?w.notes:'')}</td><td>${esc(w?w.figure_no:'')}</td><td>${w?'in sheet':'not yet'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nothing to show. Star a scene or folio to add it.</p>');}
+// Extends renderSceneStarred so the chapter list, Working Master, compare button and top box refresh together.
 renderSceneStarred=function(){_rss();try{chapRender();wmRender();cmpSync();renderNotes();}catch(e){console.error(e);}};
-// ===== Section 4: sheet-driven Expanded Catalogue (tabs named "Manuscripts: <name>") =====
+// SECTION 1: the Catalogue. Everything below draws it.
+// Data comes from the sheet tab named "Manuscripts: <title>"; columns it understands are listed in MS_KNOWN.
+// Any column headed "filter: X" becomes a dropdown named X. Other extra columns appear in each row's detail view.
+// ===== Section 1: sheet-driven Catalogue (tabs named "Manuscripts: <name>") =====
+// MS = catalogue state: rows (the manuscripts), the active filters in MS.s, and the sort order.
 const MS={rows:[],fc:[],tab:null,dd:false,s:{cent:new Set(),reg:new Set(),fmt:'',inst:'',q:'',patron:false,fav:false,sort:'year',dir:1,open:null,f:{}}};
+// Helpers: mg = first non-empty value among several possible column names; mCen = century as a number; mYear = year for sorting.
 const mg=(r,...ks)=>{for(const k of ks){const v=String(r[k]==null?'':r[k]).trim();if(v)return v;}return '';};
 const mCen=c=>{c=String(c||'');let m=c.match(/(\d{1,2})(?:st|nd|rd|th)\s*c/i);if(m)return +m[1]*100;m=c.match(/\b\d{4}\b/);return m?+m[0]:99999;};
 const mYear=m=>{const y=m.date.match(/\b1[0-9]{3}\b/);return y?+y[0]:mCen(m.century);};
 const MS_KNOWN=['id','title','shelfmark','century','date','date_basis','region_dynasty','region','region / dynasty','place','place_recorded','center','patron','folios','paintings_stated','paintings_catalogued','paintings','institution','format','link','url','catalogue_link','note','notes','summary','scribe','extent','bibliography','tags','year_start','year_end','starred'];
+// MSS = the Starred Manuscripts tab: its columns, its rows by id, and the active tag/filter choices.
 const MSS={cols:[],fc:[],rows:{},f:{},tag:''};
 const MSS_BASE=['id','title','institution','shelfmark','date','tags','note (appears on site)','extra'];
+// Starred manuscripts, joined with the catalogue (for title/institution/date) and the Starred Manuscripts tab (tags, note, extra).
 function msStarList(){const by=new Map(D.map(r=>[r.id,r]));const mm=new Map(MS.rows.map(r=>[r.id,r._m]));return [...FAV].sort().map(id=>{const t=MSS.rows[id]||{},d=by.get(id)||{},m=mm.get(id)||{};return{id,t,title:t.title||d.title||m.title||id,inst:t.institution||d.institution||m.inst||'',shelf:t.shelfmark||d.shelfmark||m.shelf||'',date:t.date||d.date||m.date||'',tags:String(t.tags||'').split(',').map(x=>x.trim()).filter(Boolean),extra:t.extra||'',note:t['note (appears on site)']||'',inSheet:!!MSS.rows[id]};});}
 function msStarTsv(){const hs=MSS.cols.length?MSS.cols:MSS_BASE;return msStarList().map(x=>hs.map(h=>{const v=x.t[h]!=null&&String(x.t[h])!==''?x.t[h]:({id:x.id,title:x.title,institution:x.inst,shelfmark:x.shelf,date:x.date}[h]||'');return String(v).replace(/[\t\n]/g,' ');}).join('\t')).join('\n');}
+// Reads one raw row into a tidy ._m object. Missing century/region become "Undetermined" / "Uncertain".
 function msNorm(r){r._m={title:mg(r,'title')||r.id,shelf:mg(r,'shelfmark'),century:mg(r,'century')||'Undetermined',date:mg(r,'date'),basis:mg(r,'date_basis'),region:mg(r,'region_dynasty','region','region / dynasty')||'Uncertain',place:mg(r,'place','place_recorded','center'),patron:mg(r,'patron'),folios:mg(r,'folios'),pst:mg(r,'paintings_stated','paintings'),pcat:mg(r,'paintings_catalogued'),inst:mg(r,'institution'),format:mg(r,'format'),link:mg(r,'link','url','catalogue_link'),note:mg(r,'summary','note','notes'),scribe:mg(r,'scribe'),extent:mg(r,'extent'),bib:mg(r,'bibliography').split(/\s\|\s|\n/).map(x=>x.trim()).filter(Boolean)};return r;}
+// Applies the current filters (century, region, format, institution, patron, starred, search, your filter: columns).
 function msFiltered(base){const s=MS.s;return MS.rows.filter(r=>{const m=r._m;
   if(!base&&s.cent.size&&!s.cent.has(m.century))return false;if(!base&&s.reg.size&&!s.reg.has(m.region))return false;
   if(s.fav&&!isFav(r.id))return false;if(s.fmt&&m.format!==s.fmt)return false;if(s.inst&&m.inst!==s.inst)return false;if(s.patron&&!m.patron)return false;
   for(const c of MS.fc){const v=s.f[c.n];if(v&&String(r[c.k]||'').trim()!==v)return false;}
   if(s.q){const hay=[m.title,m.shelf,m.place,m.patron,m.scribe,m.note,m.inst,m.date,m.region,m.bib.join(' '),r.id].concat(MS.fc.map(c=>r[c.k]||'')).join(' ').toLowerCase();if(!hay.includes(s.q))return false;}
   return true;});}
+// Column definitions for the catalogue table: header, how to draw each cell, and how to sort it.
 const msCols=()=>[
  {k:'fav',l:'<span class="sr">Starred</span>★',f:r=>`<button class="star${isFav(r.id)?' on':''}" data-msfav="${esc(r.id)}" aria-pressed="${isFav(r.id)}" aria-label="${isFav(r.id)?'Unstar':'Star'} ${esc(r._m.title)}" title="${MSS.rows[r.id]?'In your Starred Manuscripts tab. Delete the row there to unstar.':isFav(r.id)?'Remove star':'Star this manuscript'}">${isFav(r.id)?'★':'☆'}</button>`,sv:r=>isFav(r.id)?0:1},
  {k:'title',l:'Manuscript',f:r=>`<span class="t-title">${esc(r._m.title)}</span><span class="t-shelf">${esc(r._m.shelf)}</span>`,sv:r=>r._m.title},
@@ -597,20 +689,24 @@ const msCols=()=>[
  {k:'format',l:'Format',f:r=>r._m.format?`<span class="tag">${esc(r._m.format)}</span>`:'',sv:r=>r._m.format},
  ...MS.fc.map(c=>({k:'f:'+c.n,l:esc(c.n),f:r=>esc(r[c.k]||''),sv:r=>r[c.k]||''})),
  {k:'link',l:'Link',f:r=>r._m.link?`<a class="rlink" href="${esc(r._m.link)}" target="_blank" rel="noopener">Open ↗</a>`:'<span class="faint">none</span>',sv:r=>r._m.link?0:1}];
+// The expanded detail under a row: summary, extent, place, scribe, bibliography and any extra columns.
 function msDetail(r,n){const m=r._m;const ex=(MS.tab.cols||[]).filter(c=>!MS_KNOWN.includes(c)&&!/^filter\s*:/.test(c)&&r[c]);
   const bib=m.bib.length?`<ol class="bib">${m.bib.map(b=>`<li>${esc(b)}</li>`).join('')}</ol>`:'<span class="faint">None listed.</span>';
   return `<tr class="detail"><td colspan="${n}"><div class="dgrid"><dl><dt>Summary</dt><dd>${esc(m.note)||'—'}</dd><dt>Extent (as recorded)</dt><dd>${esc(m.extent)||'—'}</dd><dt>Place</dt><dd>${esc(m.place)||'<span class="faint">not recorded</span>'}</dd><dt>Scribe</dt><dd>${esc(m.scribe)||'<span class="faint">not stated</span>'}</dd></dl>
   <dl><dt>Bibliography</dt><dd>${bib}</dd>${ex.map(c=>`<dt>${esc(c)}</dt><dd>${esc(r[c])}</dd>`).join('')}<dt>ID</dt><dd>${esc(r.id)}</dd></dl></div></td></tr>`;}
+// Draws the sorted, filtered table (and refreshes the chart).
 function msTable(){renderMatrix();const cols=msCols(),s=MS.s;const c=cols.find(x=>x.k===s.sort)||cols[3];
   const rows=msFiltered().sort((a,b)=>{let x=c.sv(a),y=c.sv(b);const nx=(x==null||x===''||(typeof x==='number'&&isNaN(x))),ny=(y==null||y===''||(typeof y==='number'&&isNaN(y)));if(nx!==ny)return nx?1:-1;if(nx)return 0;const k=(typeof x==='number'&&typeof y==='number')?x-y:String(x).localeCompare(String(y));return k*s.dir||(mYear(a._m)-mYear(b._m));});
   window.__msrows=rows;const cnt=$('ms-count');if(cnt)cnt.textContent=`${rows.length} of ${MS.rows.length} records`;
   const t=$('ms-tbl');if(!t)return;
   t.innerHTML=`<table class="cat"><thead><tr>${cols.map(x=>`<th data-msk="${esc(x.k)}" class="${x.num?'num':''}" scope="col">${x.l}<span class="arr">${x.k===s.sort?(s.dir>0?'↑':'↓'):'↕'}</span></th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr class="row${s.open===r.id?' open':''}" data-msid="${esc(r.id)}" tabindex="0">${cols.map(x=>`<td class="${x.num?'num':''}${x.k==='fav'?' c-fav':''}">${x.f(r)}</td>`).join('')}</tr>${s.open===r.id?msDetail(r,cols.length):''}`).join(''):`<tr><td colspan="${cols.length}" class="muted" style="padding:var(--space-5)">No records match these filters.</td></tr>`}</tbody></table>`;}
+// Entry point for Section 1: builds the stat boxes, then the chart and filters (msShell).
 function renderMs(){const ts=XS.tabs.filter(t=>t.kind==='mscat');const b=$('ms-block');if(!b)return;b.hidden=!ts.length;if(!ts.length)return;
   MS.tab=ts[0];MS.fc=[];ts.forEach(t=>t.fcols.forEach(c=>{if(!MS.fc.some(x=>x.n===c.n))MS.fc.push(c);}));
   MS.rows=ts.flatMap(t=>t.rows).map(msNorm);syncD();renderNotes();const R=MS.rows;const u=k=>new Set(R.map(r=>r._m[k]).filter(Boolean));
   $('ms-stats').innerHTML=[[R.length,'records'],[R.filter(r=>r._m.format==='Codex').length,'complete or partial codices'],[u('inst').size,'holding institutions'],[R.filter(r=>/colophon/i.test(r._m.basis)).length,'colophon-dated'],[R.filter(r=>r._m.patron).length,'with a named patron'],[u('region').size,'regions']].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   msShell();}
+// Draws the Region x century chart, the filter chips/dropdowns/search and an empty table box, then fills the table.
 function msShell(){const s=MS.s,R=MS.rows;const cnt=(k,v)=>R.filter(r=>r._m[k]===v).length;
   const cens=[...new Set(R.map(r=>r._m.century).filter(Boolean))].sort((a,b)=>mCen(a)-mCen(b)||a.localeCompare(b));
   const regs=[...new Set(R.map(r=>r._m.region).filter(Boolean))].sort();
@@ -632,9 +728,11 @@ function msShell(){const s=MS.s,R=MS.rows;const cnt=(k,v)=>R.filter(r=>r._m[k]==
   </div></div>
   <div class="wrap" style="padding-inline:0;margin-top:var(--space-3)"><div class="tbl-wrap" id="ms-tbl"></div></div></details></section>`;
   msTable();}
+// Starred manuscripts become "Whole manuscript" rows in the Working Master.
 function msWmRows(out){if(!MS.rows.length)return;const tt={title:'Expanded catalogue',grp:'ms',gid:MS.tab&&MS.tab.gid,name:MS.tab&&MS.tab.name};
   MS.rows.forEach(x=>{if(!FAV.has(x.id))return;const m=x._m;out.push({t:tt,r:{key:x.id,id:x.id,folio:'',scene:'Whole manuscript',title:m.title,date:m.date,region:m.region,inst:m.inst,arch:'',desc:m.note,full:m.link,link:m.link,thumb:''},same:[],nsame:0,sib:[],w:WM[x.id]||null});});}
 
+// The Region x century chart. Clicking a cell filters the table to that region and century.
 function renderMatrix(){const m={},s=MS.s;const B=msFiltered(true);
   B.forEach(r=>{const g=r._m.region,c=r._m.century;(m[g]=m[g]||{})[c]=(m[g][c]||0)+1;});
   const cents=[...new Set(MS.rows.map(r=>r._m.century))].sort((a,b)=>{const x=CEN_ORDER.indexOf(a),y=CEN_ORDER.indexOf(b);return(x<0?50:x)-(y<0?50:y)||mCen(a)-mCen(b)||a.localeCompare(b);});
@@ -645,9 +743,11 @@ function renderMatrix(){const m={},s=MS.s;const B=msFiltered(true);
     cents.forEach(c=>{const n=m[g][c]||0;tot+=n;const a=n?0.12+0.6*n/max:0;h+=n?`<td class="cell${one===g+'|'+c?' active':''}" data-g="${esc(g)}" data-c="${esc(c)}" style="background:color-mix(in oklab, ${col} ${Math.round(a*100)}%, transparent);${a>0.45?'color:#fff;font-weight:700':''}">${n}</td>`:`<td class="zero">·</td>`;});
     h+=`<td><b>${tot}</b></td></tr>`;});
   const el=$('matrix');if(el)el.innerHTML=h+'</tbody>';}
+// Export CSV button: downloads what the table currently shows.
 function msCsv(){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';const h=['id','title','shelfmark','century','date','date_basis','region_dynasty','place','patron','folios','paintings_stated','paintings_catalogued','institution','format','link',...MS.fc.map(c=>c.n),'starred'];
   const L=[h.map(q).join(',')].concat((window.__msrows||msFiltered()).map(r=>{const m=r._m;return [r.id,m.title,m.shelf,m.century,m.date,m.basis,m.region,m.place,m.patron,m.folios,m.pst,m.pcat,m.inst,m.format,m.link,...MS.fc.map(c=>r[c.k]||''),isFav(r.id)?'yes':''].map(q).join(',');}));
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['﻿'+L.join('\n')],{type:'text/csv;charset=utf-8'}));a.download='shahnama-expanded-catalogue.csv';document.body.appendChild(a);a.click();a.remove();}
+// Click, change and keyboard handling for Section 1 (chips, dropdowns, search, sort, star, row open, chart cell).
 (function(){const L=document.getElementById('ms-list');if(!L)return;
  L.addEventListener('toggle',e=>{if(e.target.id==='ms-dd')MS.dd=e.target.open;},true);
  L.addEventListener('click',e=>{const s=MS.s;let b;
@@ -664,6 +764,7 @@ function msCsv(){const q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';cons
  L.addEventListener('change',e=>{const s=MS.s,t=e.target;if(t.id==='ms-fmt')s.fmt=t.value;else if(t.id==='ms-inst')s.inst=t.value;else if(t.id==='ms-patron')s.patron=t.checked;else if(t.id==='ms-fav')s.fav=t.checked;else if(t.dataset&&t.dataset.msf!=null){s.f[t.dataset.msf]=t.value;}else return;s.open=null;msShell();});
  L.addEventListener('input',e=>{if(e.target.id==='ms-q'){MS.s.q=e.target.value.toLowerCase();MS.s.open=null;msTable();}});
 })();
+// Start: draw the (empty) starred box, then load the sheet.
 render();loadLive();
 })();
 </script>
