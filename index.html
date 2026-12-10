@@ -551,7 +551,7 @@ async function loadTabs(get){
   XS.tabs=(await Promise.all(all.map(async({name:n,gid})=>{const low=n.trim().toLowerCase();
     if(low==='notes')return{kind:'notes',name:n,gid};
     if(/^(_|hide\s*:|hidden\s*:)/.test(low))return null;
-    if(RESERVED.includes(low)||/^manuscripts?\s*:\s*starred(\s+manuscripts)?$/.test(low)||/^footer[- ]?text$/.test(low))return null;
+    if(RESERVED.includes(low)||/^main objects?\b/.test(low)||/^manuscripts?\s*:\s*starred(\s+manuscripts)?$/.test(low)||/^footer[- ]?text$/.test(low))return null;
     const fm=n.trim().match(/^folios?\s*:\s*(.*)$/i);
     if(fm){try{return{kind:'scene',grp:'folios',name:n,gid,title:fm[1]||n,srows:await SR(n,gid,true)};}catch(e){return null;}}
     const mm=n.trim().match(/^(?:manuscripts?|catalogue)\s*:\s*(.*)$/i);
@@ -564,8 +564,8 @@ async function loadTabs(get){
       const rows=await get(n,true);return{kind:'cards',name:n,gid,cols:rows.cols,fcols:rows.raw.map((x,i)=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean),rows:rows.map(r=>({...r,_tags:(r.tags||'').split(',').map(x=>x.trim()).filter(Boolean)}))};}catch(e){return null;}}))).filter(Boolean);
   const wmt=all.find(x=>x.name.trim().toLowerCase()==='working master');if(wmt)try{const w=await getRaw(wmt.name);const h=(w[0]||[]).map(x=>(x||'').trim().toLowerCase());const ix=n=>h.indexOf(n);w.slice(1).forEach((r,ri)=>{const k=(r[ix('key')]||'').trim();if(k)WM[k]={row:ri+2,gid:wmt.gid,observation:(r[ix('observation')]||'').trim(),interpretation:(r[ix('interpretation')]||'').trim(),notes:(r[ix('notes')]||'').trim(),figure_no:(r[ix('figure_no')]||'').trim()};});}catch(e){}
   const cs=all.find(x=>x.name.trim().toLowerCase()==='chapter assignments');if(cs)try{(await getRaw(cs.name)).slice(1).forEach((r,ri)=>{const k=(r[0]||'').trim(),c=(r[1]||'').trim();if(k&&c)(CHAP[k]=CHAP[k]||[]).push({row:ri+2,gid:cs.gid,c,o:parseFloat(r[2])||0,cap:(r[3]||'').trim()});});}catch(e){}
-  const mot=all.find(x=>/^main objects?$/i.test(x.name.trim()));
-  if(mot)try{const rr=await get(mot.name,true);MO.tab=mot;MO.raw=rr.raw||[];MO.rows=[...rr];MO.cols=(rr.raw||[]).filter(Boolean).map(h=>{const m=/^(doc|dropdown|filter)\s*:\s*(.+)$/i.exec(h);return m?(m[1].toLowerCase()==='filter'?null:{t:m[1].toLowerCase(),n:m[2].trim(),k:h.toLowerCase()}):/^(id|manuscript_id|folio|main stuff|type|tab|title|date|region|institution|scene|description|key|key object|_.*|hide\s*:.*)$/i.test(h)?null:{t:'x',n:h,k:h.toLowerCase()};}).filter(Boolean);$('mo-sheet').href=tabUrl(mot);}catch(e){}
+  const mot=all.find(x=>/^main objects?\b/i.test(x.name.trim()));MO.names=all.map(x=>x.name.trim());
+  if(mot)try{const rr=await get(mot.name,true);MO.tab=mot;MO.raw=rr.raw||[];MO.rows=[...rr];MO.cols=(rr.raw||[]).filter(Boolean).map(h=>{const m=/^(doc|dropdown|filter)\s*:\s*(.+)$/i.exec(h);return m?(m[1].toLowerCase()==='filter'?null:{t:m[1].toLowerCase(),n:m[2].trim(),k:h.toLowerCase()}):/^(id|manuscript_id|folio|main stuff|type|tab|title|date|region|institution|scene|description|key|key object|_.*|hide\s*:.*)$/i.test(h)?null:{t:'x',n:h,k:h.toLowerCase()};}).filter(Boolean);$('mo-sheet').href=tabUrl(mot);}catch(e){MO.tab=mot;MO.err='Could not read the tab ('+e+'). Check that the whole sheet is published to the web.';$('mo-sheet').href=tabUrl(mot);}
   const ss=all.find(x=>x.name.trim().toLowerCase()==='starred scenes');
   if(ss)try{const rows=(await getRaw(ss.name)).slice(1).filter(r=>(r[0]||'').trim());const byGid={};XS.tabs.forEach(t=>{if(t.kind==='scene')byGid[t.gid]=t.name;});const pos={};
     rows.forEach(r=>{const k=r[0].trim();SFAV.add(k);const L=(r[4]||'').split(';').map(x=>x.trim()).filter(Boolean);if(L.length)LAB[k]=[...new Set([...(LAB[k]||[]),...L])];const n=byGid[k.split(':')[0]],p=parseFloat(r[5]);if(n&&p>0)(pos[n]=pos[n]||[]).push([p,k]);const q=parseFloat(r[6]);if(q>0)(pos.__starred=pos.__starred||[]).push([q,k]);const q2=parseFloat(r[7]);if(q2>0)(pos.__starred_f=pos.__starred_f||[]).push([q2,k]);});
@@ -721,7 +721,9 @@ function moTable(L){const cc=MO.cols.filter(c=>c.t==='dropdown');const row=r=>{c
 // One dropdown group, built like the scene sections above it.
 const moGroup=(k,title,L,hint)=>`<section class="xs-band"><div class="wrap notes-sec" style="--sec:#2f7d6b"><details data-d="g|${k}"${MO.o['g|'+k]?' open':''}><summary><h2>${title}</h2> <span class="muted">${L.length}</span></summary>${L.length?(TV.__mo?moTable(L):L.map(r=>isFo(r)?moFolio(r):moMs(r)).join('')):`<p class="muted" style="padding:var(--space-3) 0">${hint}</p>`}</details></div></section>`;
 // Draws the whole section. A manuscript is a main object if it has its own row or any folio row.
-function renderMo(){const b=$('mo-block');if(!b)return;b.hidden=!MO.rows.length;if(!MO.rows.length)return;
+function renderMo(){const b=$('mo-block');if(!b)return;b.hidden=!MO.rows.length&&!MO.tab&&!MO.names;
+  if(!MO.rows.length){$('mo-stats').innerHTML='';$('mo-view').hidden=true;$('mo-body').innerHTML='<div class="wrap"><p class="muted">'+esc(MO.err||(MO.tab?'The "'+MO.tab.name+'" tab was found but no rows with a manuscript_id were read. Columns seen: '+((MO.raw||[]).filter(Boolean).join(', ')||'none')+'.':'No tab starting with "Main Objects" was found. Tabs the site can see: '+((MO.names||[]).join(', ')||'none')+'. Check the name and that the whole sheet is published to the web.'))+'</p></div>';return;}
+  $('mo-view').hidden=false;
   // Rows for the same folio (or manuscript) are merged: first non-empty value wins, written text is joined, a yes anywhere makes it a key object.
   const by=new Map();MO.rows.forEach(r=>{const k=isFo(r)?sk(r):'m~'+wnz(r.id),o=by.get(k);if(!o){by.set(k,{...r});return;}
     Object.keys(r).forEach(c=>{if(!r[c]||c==='_row')return;if(!o[c])o[c]=r[c];else if((c==='main stuff'||/^(dropdown:|doc:)/.test(c)&&!/^https?:/i.test(r[c]))&&!o[c].includes(r[c]))o[c]+='\n'+r[c];});if(isKey(r))o['key object']='yes';});
