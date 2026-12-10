@@ -168,6 +168,16 @@ html,body{overflow-anchor:none}
 #cmpdlg{width:min(1200px,96vw);max-height:92vh}.cmpgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.cmpgrid img{width:100%;max-height:60vh;object-fit:contain;background:var(--surface-2)}.cmpgrid p{margin:4px 0;font-size:var(--text-sm)}
 .chap-g{margin:0 0 var(--space-4)}.chap-g h3{margin:0 0 6px}.chap-i{display:flex;gap:10px;align-items:center;margin:4px 0;font-size:var(--text-sm)}.chap-i img{width:56px;height:56px;object-fit:cover;border-radius:var(--r)}
 #objdlg{width:min(1000px,96vw);max-height:92vh}.objg{display:grid;grid-template-columns:minmax(220px,1fr) 1fr;gap:16px}.objg img{width:100%;max-height:70vh;object-fit:contain;background:var(--surface-2)}.objg h4{margin:10px 0 4px}.objg p{margin:3px 0;font-size:var(--text-sm)}@media(max-width:700px){.objg{grid-template-columns:1fr}}
+#mo-block *{border-radius:0!important;box-shadow:none!important}
+.mo{background:var(--surface);border:1px solid var(--border);padding:var(--space-4);margin-bottom:var(--space-4)}
+.mo h3{margin:0;font-size:var(--text-lg)}.mo p{margin:var(--space-1) 0;font-size:var(--text-sm);white-space:pre-wrap}
+.mo-top{display:flex;gap:var(--space-4);flex-wrap:wrap}.mo-img{width:190px;flex:none}
+.mo-img img,.mo-row img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:var(--surface-2)}
+.mo-k{font-size:var(--text-xs);letter-spacing:.1em;text-transform:uppercase;color:var(--vermilion);font-weight:700;margin-top:var(--space-3)}
+.mo details{border-top:1px solid var(--divider);margin-top:var(--space-3);padding-top:var(--space-2)}.mo summary{cursor:pointer;font-weight:700}
+.mo-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:var(--space-2);margin-top:var(--space-2)}
+#mo-body h2{margin:var(--space-4) 0 var(--space-3)}
+.mo-copy{font:inherit;font-size:var(--text-xs);background:none;border:1px solid var(--lapis);color:var(--lapis);padding:0 6px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -176,7 +186,8 @@ html,body{overflow-anchor:none}
      2. #site-msg: shows a plain-language error if the Google Sheet cannot be read
      3. Section 1: Catalogue (#ms-block) - filled from the sheet tab named "Manuscripts: ..."
      4. Section 2: Scenes, Section 3: Selected Folios - filled from sheet tabs "Scene: ..." and "Folios: ..."
-     5. Section 4: My notes
+     5. Section 4: Main objects of study - filled from the sheet tab "Main Objects"
+     6. Section 5: My notes
      Every section is an empty shell here; the script at the bottom fills it in after loading your sheet. -->
 <!-- hero image at the very top -->
 <div class="hero"><img src="hero.jpg" alt="Collage of illustrated Shahnama manuscript pages"></div>
@@ -238,9 +249,16 @@ html,body{overflow-anchor:none}
 <p class="eyebrow" style="color:var(--muted);letter-spacing:.08em;margin-top:calc(-1*var(--space-1))">My selected folios in Garrett 57G.</p><h1>Garrett 57G: Selected Folios</h1><div class="stats" id="folio-stats"></div></div></header>
 <div id="folio-list"></div>
 </div>
+<!-- SECTION 4: Main objects of study. Hidden until a "Main Objects" tab has rows. Built by renderMo() -->
+<div id="mo-block" hidden>
 <hr class="double-line" style="margin-top:6rem">
-<!-- SECTION 4: My notes. #notes-band is filled with your starred scenes, folios and manuscripts -->
-<header id="notes-head" style="padding-top:var(--space-6)"><div class="wrap"><p class="eyebrow">4: My notes</p>
+<header style="padding-top:var(--space-6)"><div class="wrap"><p class="eyebrow">4: Main objects of study</p>
+<p class="eyebrow" style="color:var(--muted);letter-spacing:.08em;margin-top:calc(-1*var(--space-1))">Folios and manuscripts I am studying closely. Add a row to the Main Objects tab to add one.</p><h1>Main Objects of Study</h1><div class="stats" id="mo-stats"></div></div></header>
+<section class="wrap"><div class="notes-bar"><a class="btn ghost" id="mo-sheet" target="_blank" rel="noopener">Open Main Objects tab ↗</a><button class="btn ghost" id="mo-view" type="button">Table view</button></div><div id="mo-body"></div></section>
+</div>
+<hr class="double-line" style="margin-top:6rem">
+<!-- SECTION 5: My notes. #notes-band is filled with your starred scenes, folios and manuscripts -->
+<header id="notes-head" style="padding-top:var(--space-6)"><div class="wrap"><p class="eyebrow">5: My notes</p>
 <p class="eyebrow" style="color:var(--muted);letter-spacing:.08em;margin-top:calc(-1*var(--space-1))">My saved manuscripts, scenes and folios of interest.</p><h1>My Starred Notes</h1><div class="stats" id="notes-stats"></div></div></header>
 <section id="notes-band"></section>
   <hr class="double-line">
@@ -249,7 +267,7 @@ html,body{overflow-anchor:none}
 <footer><div class="wrap">Compiled November 2026. Metadata © respective institutions; Shahnama Project metadata licensed CC BY-NC 4.0 via Cambridge Digital Library.</div></footer>
 <div class="hero bottom"><img src="hero.jpg" alt="" loading="lazy"></div>
 
-<div id="savebar" hidden><span id="savemsg">Some starred rows are not in your sheet yet.</span><span data-grp="s"><button class="btn" id="save-copy">Copy starred rows</button><button class="btn ghost" style="background:#fff" data-opentab="scenes">Open Starred Scenes tab</button></span><span data-grp="m"><button class="btn" id="save-mscopy">Copy starred manuscripts</button><button class="btn ghost" style="background:#fff" data-opentab="mss">Open Starred Manuscripts tab</button></span><span data-grp="c"><button class="btn" id="save-chcopy">Copy chapter rows</button><button class="btn ghost" style="background:#fff" data-opentab="chap">Open Chapter Assignments tab</button></span><span data-grp="w"><button class="btn" id="save-wmcopy">Copy master rows</button><button class="btn ghost" style="background:#fff" data-opentab="wm">Open Working Master tab</button></span><a class="btn ghost" style="background:#fff" id="save-open" target="_blank" rel="noopener">Open sheet</a><button class="btn ghost" style="background:#fff" id="save-x">Dismiss</button></div>
+<div id="savebar" hidden><span id="savemsg">Some starred rows are not in your sheet yet.</span><span data-grp="s"><button class="btn" id="save-copy">Copy starred rows</button><button class="btn ghost" style="background:#fff" data-opentab="scenes">Open Starred Scenes tab</button></span><span data-grp="m"><button class="btn" id="save-mscopy">Copy starred manuscripts</button><button class="btn ghost" style="background:#fff" data-opentab="mss">Open Starred Manuscripts tab</button></span><span data-grp="c"><button class="btn" id="save-chcopy">Copy chapter rows</button><button class="btn ghost" style="background:#fff" data-opentab="chap">Open Chapter Assignments tab</button></span><a class="btn ghost" style="background:#fff" id="save-open" target="_blank" rel="noopener">Open sheet</a><button class="btn ghost" style="background:#fff" id="save-x">Dismiss</button></div>
 <button class="btn" id="cmpfab" hidden></button>
 <dialog id="objdlg"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Object page</b><button class="btn ghost" id="obj-close">Close</button></div><div id="objbody"></div></dialog>
 <dialog id="cmpdlg"><div class="vbar" style="display:flex;justify-content:space-between;margin-bottom:8px"><b>Compare</b><span><button class="btn ghost" id="cmp-clear">Clear all</button> <button class="btn ghost" id="cmp-close">Close</button></span></div><div class="cmpgrid" id="cmpgrid"></div></dialog>
@@ -268,6 +286,7 @@ html,body{overflow-anchor:none}
                       "text: ..." / "image: ..." -> text or image bands
                       "_..." or "Hide: ..."   -> ignored
                       "Starred Manuscripts"   -> your starred list
+                      "Main Objects"          -> Section 4 (one row per folio or manuscript you study)
                       any other tab           -> shown as a table of cards
      3. The render...() functions below draw each section.
    Stars you click are stored in the page address (after the #), not in the
@@ -358,9 +377,9 @@ function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.lengt
   else if(c==='"')q=true;else if(c===','){row.push(f);f='';}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f='';}else f+=c;}
   if(f||row.length){row.push(f);rows.push(row);}
   const h0=(rows.shift()||[]).map(x=>x.trim());const h=h0.map(x=>x.toLowerCase());
-  const out=rows.map(r=>Object.fromEntries(h.map((k,j)=>[k,(r[j]||'').trim()]))).filter(r=>r.id&&!r.id.startsWith('(example)'));out.cols=h.filter(Boolean);out.raw=h0;return out;}
+  const out=rows.map((r,ri)=>({...Object.fromEntries(h.map((k,j)=>[k,(r[j]||'').trim()])),_row:ri+2})).filter(r=>r.id&&!r.id.startsWith('(example)'));out.cols=h.filter(Boolean);out.raw=h0;return out;}
 // Tab names the site handles specially (or ignores). They are never drawn as generic card sections.
-const RESERVED=['working master','chapter assignments','notes','images','edits','questions','how to use','title subheading','starred scenes','starred manuscripts'];
+const RESERVED=['working master','main objects','main object','chapter assignments','notes','images','edits','questions','how to use','title subheading','starred scenes','starred manuscripts'];
 // XS = everything loaded from the sheet's tabs (XS.tabs) plus the on-screen state of each section.
 const XS={tabs:[],tag:{},cf:{},open:new Set(),scene:{}};
 const CITE=['editor','place','publication title','publisher','year','extra'];const FIELD_ORDER=[...CITE,'note','notes'];
@@ -406,7 +425,7 @@ const ioBtn=k=>`<button class="btn ghost" type="button" data-io="${esc(k)}">${IO
 // Card and table drawing for scene/folio images (sceneCard = card, starTable/starTbl = table views).
 function sceneCard(r,t,sg){if(!IO[sg||t.name])return sceneCardFull(r,t,sg);const on=SFAV.has(r.key);const mine=!sg&&t&&(XS.scene[t.name]||{}).sort==='mine';
   return `<article class="scard io" data-key="${esc(r.key)}"${sg?` data-sg="${sg}" draggable="true" style="cursor:grab"`:''}${mine?' draggable="true" style="cursor:grab"':''}><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener" title="${esc([r.title||r.id,r.folio].filter(Boolean).join(', '))}"><img src="${esc(r.thumb)}" alt="${esc([r.title||r.id,r.folio].filter(Boolean).join(', '))}" loading="lazy" onerror="imgRetry(this)"></a><button class="star${on?' on':''}" data-sfav="${esc(r.key)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(r.id)}" title="${on?'Unstar':'Star'}">${on?'★':'☆'}</button><button class="cmpb" data-cmp="${esc(r.key)}" title="Add to compare">&#8644;</button>${on?`<button class="objb" data-obj="${esc(r.key)}" title="Object page">i</button>`:''}</article>`;}
-function sceneCardFull(r,t,sg){const on=SFAV.has(r.key);const mine=!sg&&t&&(XS.scene[t.name]||{}).sort==='mine';return `<article class="scard" data-key="${esc(r.key)}"${sg?` data-sg="${sg}" draggable="true" style="cursor:grab"`:''}${mine?' draggable="true" style="cursor:grab"':''}><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)"></a><h3><button class="star${on?' on':''}" data-sfav="${esc(r.key)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(r.id)}" title="${on?'Unstar':'Star'}">${on?'★':'☆'}</button><button class="cmpb" data-cmp="${esc(r.key)}" title="Add to compare">&#8644;</button>${on?`<button class="cmpb objb" data-obj="${esc(r.key)}" title="Object page">Object page</button>`:''}${esc(r.title||r.id)} <span class="t-shelf">${esc(r.id)}</span></h3><p class="meta">${[r.date,r.region,r.inst].filter(Boolean).map(esc).join(' · ')}</p>${r.folio?`<p class="meta">folio ${esc(r.folio)}</p>`:''}${r.scene?`<p>${esc(r.scene)}</p>`:''}${r.arch?`<p class="meta"><b>${esc(r.arch)}</b>${r.desc?': '+esc(r.desc):''}</p>`:''}<p class="small">${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Catalogue page ↗</a> · `:''}<a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Sheet row ↗</a></p>${labHtml(r)}</article>`;}
+function sceneCardFull(r,t,sg){const on=SFAV.has(r.key);const mine=!sg&&t&&(XS.scene[t.name]||{}).sort==='mine';return `<article class="scard" data-key="${esc(r.key)}"${sg?` data-sg="${sg}" draggable="true" style="cursor:grab"`:''}${mine?' draggable="true" style="cursor:grab"':''}><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)"></a><h3><button class="star${on?' on':''}" data-sfav="${esc(r.key)}" aria-pressed="${on}" aria-label="${on?'Unstar':'Star'} ${esc(r.id)}" title="${on?'Unstar':'Star'}">${on?'★':'☆'}</button><button class="cmpb" data-cmp="${esc(r.key)}" title="Add to compare">&#8644;</button>${on?`<button class="cmpb objb" data-obj="${esc(r.key)}" title="Object page">Object page</button>`:''}${esc(r.title||r.id)} <span class="t-shelf">${esc(r.id)}</span></h3><p class="meta">${[r.date,r.region,r.inst].filter(Boolean).map(esc).join(' · ')}</p>${r.folio?`<p class="meta">folio ${esc(r.folio)}</p>`:''}${r.scene?`<p>${esc(r.scene)}</p>`:''}${r.arch?`<p class="meta"><b>${esc(r.arch)}</b>${r.desc?': '+esc(r.desc):''}</p>`:''}<p class="small">${r.link?`<a href="${esc(r.link)}" target="_blank" rel="noopener">Catalogue page ↗</a> · `:''}<a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Sheet row ↗</a> · <button class="mo-copy" data-mid="${esc(r.id)}" data-mf="${esc(r.folio||'')}" title="Copy id and folio to paste into the Main Objects tab">Copy for Main Objects</button></p>${labHtml(r)}</article>`;}
 function starTable(t,all){const st=all.filter(r=>SFAV.has(r.key));
   const body=st.length?`<div class="tbl-wrap"><table class="cat"><thead><tr><th></th><th>Image</th><th>Manuscript</th><th>Folio</th><th>Date</th><th>Region</th><th>Architecture</th><th>Description</th><th>Sheet</th></tr></thead><tbody>${st.map(r=>`<tr><td><button class="star on" data-sfav="${esc(r.key)}" aria-label="Unstar" title="Unstar">★</button></td><td><a href="${esc(r.full||r.link)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)" style="width:72px;height:72px;object-fit:cover;display:block"></a></td><td>${esc(r.title||r.id)}<br><span class="t-shelf">${esc(r.id)}</span></td><td>${esc(r.folio)}</td><td>${esc(r.date)}</td><td>${esc(r.region)}</td><td>${esc(r.arch)}</td><td>${esc(r.desc)}</td><td><a href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+r.gid+'&range=A'+r.row)}" target="_blank" rel="noopener">Row ↗</a></td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">No starred images in this scene yet. Click a star on an image below.</p>';
   const so=(XS.scene[t.name]||{}).so;return `<details class="scene-starred nimgs" data-starred="${esc(t.name)}"${so?' open':''}><summary><b>Starred in this scene</b> <span class="muted">${st.length}</span></summary>${st.length?'<p style="margin:var(--space-2) 0"><button class="btn ghost" data-csv="starred">Export starred CSV</button></p>':''}${body}</details>`;}
@@ -535,28 +554,30 @@ async function loadTabs(get){
     const fm=n.trim().match(/^folios?\s*:\s*(.*)$/i);
     if(fm){try{return{kind:'scene',grp:'folios',name:n,gid,title:fm[1]||n,srows:await SR(n,gid,true)};}catch(e){return null;}}
     const mm=n.trim().match(/^(?:manuscripts?|catalogue)\s*:\s*(.*)$/i);
-    if(mm){try{const rows=await (mscn&&n===mscn.name?MSPRE:get(n,true));return{kind:'mscat',name:n,gid,title:mm[1]||n,cols:rows.cols,fcols:rows.raw.map(x=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean),rows:rows.map(r=>({...r}))};}catch(e){return null;}}
+    if(mm){try{const rows=await (mscn&&n===mscn.name?MSPRE:get(n,true));return{kind:'mscat',name:n,gid,title:mm[1]||n,cols:rows.cols,fcols:rows.raw.map(x=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean),rows:rows.map(r=>({...r,_gid:gid}))};}catch(e){return null;}}
     const sm=n.trim().match(/^scene\s*:\s*(.*)$/i);
     if(sm){try{return{kind:'scene',name:n,gid,title:sm[1]||n,srows:await SR(n,gid)};}catch(e){return null;}}
     const m=n.trim().match(/^(text|image)(?:[- ](open|closed?|drop))?\s*:\s*(.*)$/i);
     try{if(m){const rows=await getRaw(n);const kind=m[1].toLowerCase();
         return{kind,name:n,gid,title:m[3]||n,open:(m[2]||'').toLowerCase()==='open',drop:(m[2]||'').toLowerCase()==='drop',lines:kind==='text'?rows.map(r=>r[0]||''):rows.map(r=>[(r[0]||'').trim(),(r[1]||'').trim()])};}
       const rows=await get(n,true);return{kind:'cards',name:n,gid,cols:rows.cols,fcols:rows.raw.map((x,i)=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean),rows:rows.map(r=>({...r,_tags:(r.tags||'').split(',').map(x=>x.trim()).filter(Boolean)}))};}catch(e){return null;}}))).filter(Boolean);
-  const wmt=all.find(x=>x.name.trim().toLowerCase()==='working master');if(wmt)try{const w=await getRaw(wmt.name);const h=(w[0]||[]).map(x=>(x||'').trim().toLowerCase());const ix=n=>h.indexOf(n);w.slice(1).forEach(r=>{const k=(r[ix('key')]||'').trim();if(k)WM[k]={observation:(r[ix('observation')]||'').trim(),interpretation:(r[ix('interpretation')]||'').trim(),notes:(r[ix('notes')]||'').trim(),figure_no:(r[ix('figure_no')]||'').trim()};});}catch(e){}
-  const cs=all.find(x=>x.name.trim().toLowerCase()==='chapter assignments');if(cs)try{(await getRaw(cs.name)).slice(1).forEach(r=>{const k=(r[0]||'').trim(),c=(r[1]||'').trim();if(k&&c)(CHAP[k]=CHAP[k]||[]).push({c,o:parseFloat(r[2])||0,cap:(r[3]||'').trim()});});}catch(e){}
+  const wmt=all.find(x=>x.name.trim().toLowerCase()==='working master');if(wmt)try{const w=await getRaw(wmt.name);const h=(w[0]||[]).map(x=>(x||'').trim().toLowerCase());const ix=n=>h.indexOf(n);w.slice(1).forEach((r,ri)=>{const k=(r[ix('key')]||'').trim();if(k)WM[k]={row:ri+2,gid:wmt.gid,observation:(r[ix('observation')]||'').trim(),interpretation:(r[ix('interpretation')]||'').trim(),notes:(r[ix('notes')]||'').trim(),figure_no:(r[ix('figure_no')]||'').trim()};});}catch(e){}
+  const cs=all.find(x=>x.name.trim().toLowerCase()==='chapter assignments');if(cs)try{(await getRaw(cs.name)).slice(1).forEach((r,ri)=>{const k=(r[0]||'').trim(),c=(r[1]||'').trim();if(k&&c)(CHAP[k]=CHAP[k]||[]).push({row:ri+2,gid:cs.gid,c,o:parseFloat(r[2])||0,cap:(r[3]||'').trim()});});}catch(e){}
+  const mot=all.find(x=>/^main objects?$/i.test(x.name.trim()));
+  if(mot)try{const rr=await get(mot.name,true);MO.tab=mot;MO.rows=[...rr];MO.cols=(rr.raw||[]).filter(Boolean).map(h=>{const m=/^(doc|dropdown|filter)\s*:\s*(.+)$/i.exec(h);return m?(m[1].toLowerCase()==='filter'?null:{t:m[1].toLowerCase(),n:m[2].trim(),k:h.toLowerCase()}):/^(id|folio|main stuff|title|_.*|hide\s*:.*)$/i.test(h)?null:{t:'x',n:h,k:h.toLowerCase()};}).filter(Boolean);$('mo-sheet').href=tabUrl(mot);}catch(e){}
   const ss=all.find(x=>x.name.trim().toLowerCase()==='starred scenes');
   if(ss)try{const rows=(await getRaw(ss.name)).slice(1).filter(r=>(r[0]||'').trim());const byGid={};XS.tabs.forEach(t=>{if(t.kind==='scene')byGid[t.gid]=t.name;});const pos={};
     rows.forEach(r=>{const k=r[0].trim();SFAV.add(k);const L=(r[4]||'').split(';').map(x=>x.trim()).filter(Boolean);if(L.length)LAB[k]=[...new Set([...(LAB[k]||[]),...L])];const n=byGid[k.split(':')[0]],p=parseFloat(r[5]);if(n&&p>0)(pos[n]=pos[n]||[]).push([p,k]);const q=parseFloat(r[6]);if(q>0)(pos.__starred=pos.__starred||[]).push([q,k]);const q2=parseFloat(r[7]);if(q2>0)(pos.__starred_f=pos.__starred_f||[]).push([q2,k]);});
     Object.entries(pos).forEach(([n,a])=>{if(!ORD[n])ORD[n]=a.sort((x,y)=>x[0]-y[0]).map(x=>x[1]);});}catch(e){}
   const sm2=all.find(x=>/^(manuscripts?\s*:\s*starred(\s+manuscripts)?|starred manuscripts)$/i.test(x.name.trim()));
-  if(sm2)try{const rr=await get(sm2.name,true);MSS.cols=rr.cols||[];MSS.fc=(rr.raw||[]).map(x=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean);rr.forEach(r=>{const k=String(r.id==null?'':r.id).trim();if(k){FAV.add(k);MSS.rows[k]={...r};}});}catch(e){}
+  if(sm2)try{const rr=await get(sm2.name,true);MSS.gid=sm2.gid;MSS.cols=rr.cols||[];MSS.fc=(rr.raw||[]).map(x=>{const m=/^filter\s*:\s*(.+)$/i.exec(x);return m?{n:m[1].trim(),k:x.toLowerCase()}:null;}).filter(Boolean);rr.forEach(r=>{const k=String(r.id==null?'':r.id).trim();if(k){FAV.add(k);MSS.rows[k]={...r};}});}catch(e){}
   renderExtra();renderScenes();renderFolios();renderMs();renderSceneStarred();fixStars();SAVED=saveSig();SAVEDP=saveParts();chkSaved();
 }
 // ENTRY POINT. Reads the Images tab, kicks off loadTabs(), and loads the "title subheading" text.
 async function loadLive(){const SID='1Xy258S_qX8ioGQyaftq02O2XKHkcuR9ylcWEVsEGZvk';
   const get=n=>fetch(`https://docs.google.com/spreadsheets/d/${SID}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(n)}&t=${Date.now()}`).then(r=>{if(!r.ok)throw 0;return r.text();}).then(parseCSV);
   try{const [im]=await Promise.all([get('Images')]);
-    IMGS=im.map(r=>({id:r.id,folio:r.folio||'',scene:r.scene||'',link:r.link||'',type:r['building type']||'',obs:r.observation||'',interp:r.interpretation||''}));
+    IMGS=im.map(r=>({row:r._row,id:r.id,folio:r.folio||'',scene:r.scene||'',link:r.link||'',type:r['building type']||'',obs:r.observation||'',interp:r.interpretation||''}));
     $('notes-sync').textContent='';
     render();
     loadTabs(get).catch(e=>{console.error("loadTabs failed",e&&e.stack||e);siteMsg('Could not read the sheet\u2019s tab list. Check that the sheet is still published to the web (File > Share > Publish to web).');});
@@ -583,26 +604,24 @@ $('copy-new').onclick=async()=>{const tsv=msStarTsv();
 function render(){renderNotes();}
 
 // The next section: the "not saved to your sheet yet" bar, chapter lists, compare pop-up, the object page,
-// the Working Master table and the chapter outline. They all work from starred items.
+// the Main Objects section and the chapter outline. They all work from starred items.
 /* save reminder, chapters, compare */
 let SAVEDISMISS=null;const TABGID={};let SAVEDP=null;
 // Text that the copy buttons put on the clipboard: starred scenes, chapters, and starred manuscripts (one paste per sheet tab).
 function saveParts(){return{s:sceneRowsTsv(),c:chapterTsv(),m:msStarTsv()};}
-const TABRX={scenes:/^starred scenes$/i,mss:/^(manuscripts?\s*:\s*starred(\s+manuscripts)?|starred manuscripts)$/i,chap:/^chapter assignments$/i,wm:/^working master$/i};
+const TABRX={scenes:/^starred scenes$/i,mss:/^(manuscripts?\s*:\s*starred(\s+manuscripts)?|starred manuscripts)$/i,chap:/^chapter assignments$/i};
 function starTabUrl(w){const base=SHEET.replace(/#.*$/,'');const k=Object.keys(TABGID).find(n=>TABRX[w].test(n));return k?base+'#gid='+TABGID[k]:(w==='mss'?base+'#gid=811632523':w==='scenes'?base+'#gid=956038499':base);}
 function fixStars(){const all=new Set();XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(r=>all.add(r.key));});const nz=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const nf=v=>nz(v).replace(/^FOL/,'').replace(/^0+/,'');[...SFAV].forEach(k=>{if(all.has(k))return;const m=/^(\d+):(.*)~(.*)$/.exec(k);if(!m)return;const t=XS.tabs.find(q=>q.kind==='scene'&&q.gid===m[1]);if(!t)return;const nm=nz(m[2]),fw=nz(m[2].split(/\s+/)[0]),fo=nf(m[3]);const c=t.srows.filter(r=>nf(r.folio)===fo);const hit=c.find(r=>nz(r.id).includes(nm)||nz(r.title).includes(nm))||c.find(r=>fw.length>=4&&nz(r.id).includes(fw));if(hit){SFAV.delete(k);SFAV.add(hit.key);}});}
 // Shows the black bar at the bottom when your stars differ from what the sheet already holds.
 function chkSaved(){const b=$('savebar');if(!b||SAVED===null)return;const cur=saveSig();const dirty=cur!==SAVED;b.hidden=!dirty||SAVEDISMISS===cur;$('save-open').href=(SHEET.replace(/#.*$/,''));
- if(!SAVEDP)return;const p=saveParts(),d={s:p.s!==SAVEDP.s,c:p.c!==SAVEDP.c,m:p.m!==SAVEDP.m};d.w=d.s||d.m;
+ if(!SAVEDP)return;const p=saveParts(),d={s:p.s!==SAVEDP.s,c:p.c!==SAVEDP.c,m:p.m!==SAVEDP.m};
  b.querySelectorAll('[data-grp]').forEach(g=>{g.hidden=!d[g.dataset.grp];});
- const nm={s:'Starred Scenes',m:'Starred Manuscripts',c:'Chapter Assignments',w:'Working Master'};const need=['s','m','c','w'].filter(k=>d[k]).map(k=>nm[k]);
+ const nm={s:'Starred Scenes',m:'Starred Manuscripts',c:'Chapter Assignments'};const need=['s','m','c'].filter(k=>d[k]).map(k=>nm[k]);
  $('savemsg').textContent=need.length?'Not in your sheet yet. Update these tabs: '+need.join(', ')+'. Copy, then paste over A2 of each tab.':'Some starred rows are not in your sheet yet.';}
 async function copyTxt(t){try{await navigator.clipboard.writeText(t);return true;}catch(e){const ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy');}catch(e2){}ta.remove();return ok;}}
 document.addEventListener('click',async e=>{
  const ot=e.target.closest('[data-opentab]');if(ot){window.open(starTabUrl(ot.dataset.opentab),'_blank','noopener');return;}
  if(e.target.id==='save-copy'){const ok=await copyTxt(sceneRowsTsv());$('savemsg').textContent=ok?'Copied. In the Starred Scenes tab, paste over A2 (headers in row 1), then reload this page to confirm.':'Copy failed. Use the Copy starred scene rows button in My notes.';}
- if(e.target.id==='save-wmcopy'||e.target.id==='wm-copy'){const ok=await copyTxt(wmTsv());const m=$('savemsg');if(m&&e.target.id==='save-wmcopy')m.textContent=ok?'Copied. In the Working Master tab, paste over A2 (keep the header row), then reload.':'Copy failed.';if(e.target.id==='wm-copy'){e.target.textContent=ok?'Copied':'Copy failed';setTimeout(()=>e.target.textContent='Copy master rows',1800);}return;}
- if(e.target.id==='wm-dup'){WMF.dup=e.target.checked;wmRender();return;}
  if(e.target.id==='save-mscopy'||e.target.id==='ms-copystar'||e.target.id==='ms-copystar2'){const ok=await copyTxt(msStarTsv());const m=$('savemsg');const msg=ok?'Copied. In the Starred Manuscripts tab, keep your header row and paste over A2 (your tags, extra and filter values are kept), then reload.':'Copy failed.';if(m&&e.target.id==='save-mscopy')m.textContent=msg;else{e.target.textContent=ok?'Copied. Paste into the Starred Manuscripts tab (A2)':'Copy failed';setTimeout(()=>e.target.textContent='Copy starred manuscripts',3000);}return;}
  if(e.target.id==='save-chcopy'){const ok=await copyTxt(chapterTsv());$('savemsg').textContent=ok?'Copied. In a tab named Chapter Assignments, put headers key, chapter, order, caption in row 1 and paste over A2, then reload.':'Copy failed.';}
  if(e.target.id==='obj-close')$('objdlg').close();
@@ -639,17 +658,77 @@ function chapRender(){let d=$('chap-det');if(!d){const secs=[...document.querySe
  const g=chapGroups();const ks=Object.keys(g).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));$('chap-sum').textContent=ks.length+' label'+(ks.length===1?'':'s');
  $('chap-body').innerHTML=''+(ks.length?`<p><button class="btn ghost" data-opentab="chap" type="button">Open Chapter Assignments tab</button> <button class="btn ghost" id="chap-copy">Copy chapter list as text</button></p>`+ks.map(l=>`<div class="chap-g"><h3>${esc(l)} <span class="muted">${g[l].length}</span></h3>${g[l].map(([t,r])=>`<div class="chap-i"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)"><span>${esc([r.title||r.id,r.folio&&'fol. '+r.folio,r.scene].filter(Boolean).join(', '))}</span></div>`).join('')}</div>`).join(''):'<p class="muted">No labels yet.</p>');}
 
-const WMF={dup:false};
 const wnz=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const wnf=v=>{v=wnz(v).replace(/^FOL/,'').replace(/^0+/,'');return v==='NONE'?'':v;};
-// Working Master: one row per starred image, joined with the Working Master tab (observation, interpretation, notes).
-function wmRows(){const A=[];XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(r=>A.push([t,r]));});const out=[];A.forEach(([t,r])=>{if(!SFAV.has(r.key))return;const same=A.filter(([t2,r2])=>r2!==r&&wnz(r2.id)===wnz(r.id)&&wnf(r2.folio)===wnf(r.folio));const sib=[...new Set(A.filter(([t2,r2])=>wnz(r2.id)===wnz(r.id)&&wnf(r2.folio)!==wnf(r.folio)&&wnf(r2.folio)).map(([t2,r2])=>r2.folio))].sort((a,b)=>String(a).localeCompare(String(b),undefined,{numeric:true}));out.push({t,r,same:[...new Set(same.map(x=>x[0].title))],nsame:same.length,sib,w:WM[r.key]||null});});msWmRows(out);return out.sort((a,b)=>String(a.r.id).localeCompare(String(b.r.id))||String(a.r.folio).localeCompare(String(b.r.folio),undefined,{numeric:true}));}
-function wmTsv(){const bib=XS.tabs.filter(q=>q.kind==='cards'&&/bibliograph/i.test(q.name)).flatMap(q=>q.rows);return wmRows().map(({t,r,w})=>{const nd=(r.id||'').toLowerCase();const bm=nd?bib.filter(b=>Object.values(b).join(' ').toLowerCase().includes(nd)).map(b=>b.title||b.id):[];const ch=chapsFor(r.key).sort((a,b)=>a.o-b.o).map(c=>c.c+(c.o?' ('+c.o+')':'')).join('; ');w=w||{};return[r.key,t.grp==='folios'?'folio list':t.grp==='ms'?'manuscript':'scene',t.title,r.title||'',r.id||'',r.folio||'',r.date||'',r.region||'',r.inst||'',r.scene||'',r.arch||'',r.desc||'',(LAB[r.key]||[]).join('; '),ch,r.full||r.link||'',r.link||'',bm.join('; '),w.observation||'',w.interpretation||'',w.notes||'',w.figure_no||''].map(v=>String(v==null?'':v).replace(/[\t\n]/g,' ')).join('\t');}).join('\n');}
-function wmRender(){let d=$('wm-det');if(!d){const L=[...document.querySelectorAll('#extra-sections > section')];const a=L.find(x=>{const h=x.querySelector('summary h2');return h&&/59g miniatures/i.test(h.textContent);})||L.filter(x=>x.id!=='wm-sec').pop();if(!a)return;const w=document.createElement('section');w.className='wrap notes-sec';w.id='wm-sec';w.style.setProperty('--sec','#b0702a');w.innerHTML='<details id="wm-det"><summary><h2>Working Master</h2> <span class="muted" id="wm-sum"></span></summary><div id="wm-body"></div></details>';a.after(w);}
- const rows=wmRows();const shown=rows.filter(x=>!WMF.dup||x.nsame||false);const dups=rows.filter(x=>x.nsame).length;const nw=rows.filter(x=>!x.w).length;
- $('wm-sum').textContent=rows.length+' starred'+(dups?' · '+dups+' multi-placed':'')+(nw?' · '+nw+' not in sheet yet':'');
- $('wm-body').innerHTML=`<p><label><input type="checkbox" id="wm-dup" ${WMF.dup?'checked':''}> Multi-placed only</label> &nbsp; <button class="btn ghost" id="wm-copy">Copy master rows</button> <button class="btn ghost" data-opentab="wm" type="button">Open Working Master tab</button></p>`+(shown.length?`<div class="tbl-wrap"><table class="cat"><thead><tr><th>Manuscript</th><th>Folio</th><th>Scene</th><th>Placed in</th><th>Other folios, same manuscript</th><th>Observation</th><th>Interpretation</th><th>Notes</th><th>Fig.</th><th>Sheet</th></tr></thead><tbody>${shown.map(({t,r,same,nsame,sib,w})=>`<tr><td>${esc(r.id)}</td><td>${esc(r.folio||'')}</td><td>${esc(r.scene||'')}</td><td>${nsame?`<b>${nsame+1} places</b>: ${esc([t.title,...same].join('; '))}`:esc(t.title)}</td><td>${sib.length?esc(sib.length+': '+sib.slice(0,12).join(', ')+(sib.length>12?' ...':'')):''}</td><td>${esc(w?w.observation:'')}</td><td>${esc(w?w.interpretation:'')}</td><td>${esc(w?w.notes:'')}</td><td>${esc(w?w.figure_no:'')}</td><td>${w?'in sheet':'not yet'}</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">Nothing to show. Star a scene or folio to add it.</p>');}
-// Extends renderSceneStarred so the chapter list, Working Master, compare button and top box refresh together.
-renderSceneStarred=function(){_rss();try{chapRender();wmRender();cmpSync();renderNotes();}catch(e){console.error(e);}};
+// ===== Main objects of study =====
+// Rows come from the sheet tab "Main Objects": id, folio (blank = whole manuscript), main stuff,
+// doc: <label> (document links), dropdown: <label> (your own notes dropdowns), anything else shows as a plain field.
+// Everything else is looked up by manuscript id + folio from tabs already loaded. Nothing here writes to the sheet.
+const MO={tab:null,rows:[],cols:[],o:{}};
+const sk=r=>wnz(r.id)+'~'+wnf(r.folio);
+const rowUrl=(gid,row)=>SHEET.replace(/#.*$/,'')+'#gid='+gid+'&range=A'+row;
+const dOf=id=>D.find(x=>wnz(x.id)===wnz(id))||{};
+const msName=(id,h)=>((dOf(id).title||(h&&h.title)||'')+' '+id).trim();
+// Everything the site knows about one folio (or, with no folio, one manuscript):
+// hit = its scene/folio-tab rows, links = exact sheet rows in every other tab it appears in, places = scene/folio tab titles.
+function moInfo(id,fo){const i=wnz(id),f=wnf(fo),hit=[],links=[],places=[];
+  const ln=(n,gid,row)=>{if(row&&gid&&!links.some(l=>l.n===n&&l.row===row))links.push({n,row,gid});};
+  XS.tabs.forEach(t=>{if(t.kind!=='scene')return;const h=t.srows.filter(r=>wnz(r.id)===i&&(!f||wnf(r.folio)===f));if(!h.length)return;if(!places.includes(t.title))places.push(t.title);if(f)h.forEach(r=>{hit.push([t,r]);ln(t.name,t.gid,r.row);});else h.forEach(r=>hit.push([t,r]));});
+  if(f){
+    IMGS.filter(x=>wnz(x.id)===i&&wnf(x.folio)===f).forEach(x=>ln('Images',TABGID.images,x.row));
+    const keyed=(o,n,fn)=>Object.entries(o).forEach(([k,v])=>{const m=/^\d+:(.*)~(.*)$/.exec(k);if(m&&wnz(m[1])===i&&wnf(m[2])===f)fn(v,n);});
+    keyed(WM,'Working Master',(v,n)=>ln(n,v.gid,v.row));
+    keyed(CHAP,'Chapter Assignments',(v,n)=>v.forEach(c=>ln(n,c.gid,c.row)));
+  }else{
+    const m=MS.rows.find(r=>wnz(r.id)===i);if(m){const t=XS.tabs.find(t=>t.kind==='mscat'&&t.gid===m._gid)||MS.tab||{};ln(t.name||'Manuscripts',m._gid||t.gid,m._row);}
+    const s=Object.entries(MSS.rows).find(([k])=>wnz(k)===i);if(s)ln('Starred Manuscripts',MSS.gid,s[1]._row);
+  }
+  return{hit,links,places};}
+const tg=s=>`<span class="ntag">${esc(s)}</span>`;
+// One dropdown. MO.o remembers which are open so redraws do not close them.
+const dd=(id,k,title,n,body,open)=>{const x=id+'|'+k;return `<details data-d="${esc(x)}"${(MO.o[x]===undefined?open:MO.o[x])?' open':''}><summary>${title}${n!==''?` <span class="muted">${n}</span>`:''}</summary>${body}</details>`;};
+const moImg=(r,cap)=>`<div><a href="${esc(r.full||r.link||r.thumb)}" target="_blank" rel="noopener"><img src="${esc(r.thumb)}" alt="" loading="lazy" onerror="imgRetry(this)"></a><div class="small muted">${esc(cap)}</div></div>`;
+const moMini=x=>{const I=moInfo(x.id,x.folio),h=(I.hit.find(y=>y[1].thumb)||I.hit[0]||[0,{}])[1],st=I.hit.find(y=>y[0].grp!=='folios'),cap=[st?st[0].title:h.scene,msName(x.id,h)+(wnf(x.folio)?', fol. '+x.folio:'')].filter(Boolean).join(' · ');return h.thumb?moImg(h,cap):`<div class="small">${esc(cap)}</div>`;};
+const moDoc=(u,n)=>{if(!/^https?:/i.test(u))return `<b>${esc(n)}</b> ${esc(u)}`;const d=driveInfo(u);return d?`<a href="#" class="mo-doc" data-dv="${esc(d.view)}" data-link="${esc(u)}" data-title="${esc(n)}">${esc(n)}</a> <a class="small" href="${esc(u)}" target="_blank" rel="noopener">new tab ↗</a>`:`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`;};
+// "Main stuff" (yours), then doc: links, then any other plain columns.
+const moFields=r=>(r['main stuff']?`<div class="mo-k">Main stuff</div><p>${esc(r['main stuff'])}</p>`:'')+MO.cols.filter(c=>c.t==='doc'&&r[c.k]).map(c=>`<p>${moDoc(r[c.k],c.n)}</p>`).join('')+MO.cols.filter(c=>c.t==='x'&&r[c.k]).map(c=>`<p><b>${esc(c.n)}</b> ${esc(r[c.k])}</p>`).join('');
+const moPlaces=p=>`<div class="mo-k">Places listed in the sheet</div><p class="muted">${p.map(esc).join(' · ')||'Not found in other tabs'}</p>`;
+// Your own dropdown: columns, hidden when the cell is empty.
+const moCustom=(r,id)=>MO.cols.filter(c=>c.t==='dropdown'&&r[c.k]).map(c=>dd(id,'c:'+c.n,esc(c.n),'',`<p>${esc(r[c.k])}</p>`,false)).join('');
+// One dropdown of links, each pointing at the exact sheet row.
+const moLinks=(id,L)=>L.length?dd(id,'links','Notes from other tabs',L.length,L.map(l=>`<p><a href="${esc(rowUrl(l.gid,l.row))}" target="_blank" rel="noopener">${esc(l.n)}, row ${l.row} ↗</a></p>`).join(''),false):'';
+// All folios of manuscript i found in scene/folio tabs, except those skip(k) rejects.
+const othFols=(i,skip)=>{const m=new Map();XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(x=>{const k=wnf(x.folio);if(wnz(x.id)!==i||!k||skip(k))return;const o=m.get(k)||{f:x.folio,t:[],u:rowUrl(t.gid,x.row)};if(!o.t.includes(t.title))o.t.push(t.title);m.set(k,o);});});return m;};
+const moOth=m=>m.size?[...m.values()].sort((a,b)=>String(a.f).localeCompare(String(b.f),undefined,{numeric:true})).map(o=>`<p><a href="${esc(o.u)}" target="_blank" rel="noopener">fol. ${esc(o.f)} ↗</a> <span class="muted">${esc(o.t.join('; '))}</span></p>`).join(''):'<p class="muted">None found.</p>';
+const moOthDd=(id,m)=>dd(id,'oth','Other folios currently catalogued from this manuscript',m.size,moOth(m),false);
+const moBox=(id,inner)=>dd(id,'all','Notes and such...','',inner,false);
+const moLine=(inst,reg)=>{const s=[inst,reg].filter(Boolean).join(', ');return s?`<p class="muted">${esc(s)}</p>`:'';};
+// A folio card: scene title, blue boxes, institution line, your main stuff, places, then the dropdowns.
+function moFolio(r){const{hit,links,places}=moInfo(r.id,r.folio),d=dOf(r.id),h=(hit.find(x=>x[1].thumb)||hit[0]||[0,{}])[1],st=hit.find(x=>x[0].grp!=='folios'),id=sk(r),i=wnz(r.id),seen=new Set(),stars=[];let tot=0;
+  hit.forEach(([t])=>{if(t.grp==='folios'||seen.has(t.name))return;seen.add(t.name);t.srows.forEach(x=>{if(!SCENE_OK.includes(x.status)||wnz(x.id)===i)return;tot++;if(SFAV.has(x.key))stars.push(x);});});
+  const same=seen.size?dd(id,'same','Starred, same scene in other manuscripts',stars.length+' starred of '+tot,stars.length?`<div class="mo-row">${stars.map(x=>moImg(x,[x.title||x.id,x.inst,x.folio&&'fol. '+x.folio].filter(Boolean).join(', '))).join('')}</div>`:'<p class="muted">None starred yet. Star images in the scene section.</p>',true):'';
+  const oth=othFols(i,k=>k===wnf(r.folio));
+  return `<article class="mo"><div class="mo-top">${h.thumb?`<div class="mo-img"><a href="${esc(h.full||h.thumb)}" target="_blank" rel="noopener"><img src="${esc(h.thumb)}" alt="" onerror="imgRetry(this)"></a></div>`:''}<div style="flex:1;min-width:220px"><h3>${esc((st?st[0].title:h.scene)||'Not in a scene tab')}</h3><div class="ntags">${[tg('Manuscript: '+msName(r.id,h)),(d.date||h.date)&&tg(d.date||h.date),tg('fol. '+r.folio)].filter(Boolean).join('')}</div>${moLine(d.institution||h.inst,d.region||h.region)}${moFields(r)}${moPlaces(places)}</div></div>${moBox(id,moCustom(r,id)+same+moLinks(id,links)+moOthDd(id,oth))}</article>`;}
+// A manuscript card: text only, full name, main-object folios first inside the dropdowns.
+function moMs(r){const{links,places}=moInfo(r.id,''),d=dOf(r.id),i=wnz(r.id),id='m~'+i,seen=new Set(),fol=MO.rows.filter(x=>wnz(x.id)===i&&wnf(x.folio)&&!seen.has(wnf(x.folio))&&seen.add(wnf(x.folio))),oth=othFols(i,k=>seen.has(k));
+  const mine=dd(id,'f','Main objects that are folios from this manuscript',fol.length,fol.length?`<div class="mo-row">${fol.map(moMini).join('')}</div>`:'<p class="muted">None yet.</p>',true);
+  return `<article class="mo"><h3>${esc(msName(r.id))}</h3><div class="ntags">${[d.date&&tg(d.date),d.folios&&tg(d.folios+' folios')].filter(Boolean).join('')}</div>${moLine(d.institution,d.region)}${moFields(r)}${moPlaces(places)}${moBox(id,moCustom(r,id)+mine+moLinks(id,links)+moOthDd(id,oth))}</article>`;}
+function moTable(F,Ms){const cc=MO.cols.filter(c=>c.t==='dropdown');const row=(r,fo)=>{const I=moInfo(r.id,fo?r.folio:''),h=(I.hit.find(x=>x[1].thumb)||I.hit[0]||[0,{}])[1],st=I.hit.find(x=>x[0].grp!=='folios'),d=dOf(r.id);return `<tr><td>${esc(fo?(st?st[0].title:h.scene)||'':'')}</td><td>${esc(msName(r.id,h))}${d.institution?'<br><span class="t-shelf">'+esc(d.institution)+'</span>':''}</td><td>${esc(d.date||'')}</td><td>${esc(fo?r.folio:'')}</td><td>${esc(r['main stuff']||'')}</td><td class="small">${I.places.map(esc).join(' · ')}</td>${cc.map(c=>`<td>${esc(r[c.k]||'')}</td>`).join('')}</tr>`;};
+  return `<div class="tbl-wrap"><table class="cat"><thead><tr><th>Scene</th><th>Manuscript</th><th>Date</th><th>Folio</th><th>Main stuff</th><th>Places listed in the sheet</th>${cc.map(c=>`<th>${esc(c.n)}</th>`).join('')}</tr></thead><tbody>${F.map(r=>row(r,1)).join('')}${Ms.map(r=>row(r,0)).join('')}</tbody></table></div>`;}
+// Draws the whole section. A manuscript is a main object if it has its own row or any folio row.
+function renderMo(){const b=$('mo-block');if(!b)return;b.hidden=!MO.rows.length;if(!MO.rows.length)return;
+  const seen=new Set(),F=[],M=new Map();MO.rows.forEach(r=>{const k=sk(r);if(seen.has(k))return;seen.add(k);if(wnf(r.folio))F.push(r);else M.set(wnz(r.id),r);});
+  F.forEach(r=>{if(!M.has(wnz(r.id)))M.set(wnz(r.id),{id:r.id,folio:''});});const Ms=[...M.values()];
+  $('mo-stats').innerHTML=[[F.length,'folios'],[Ms.length,'manuscripts'],[MO.rows.filter(r=>r['main stuff']).length,'with main stuff written']].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
+  $('mo-view').textContent=TV.__mo?'Card view':'Table view';
+  $('mo-body').innerHTML=TV.__mo?moTable(F,Ms):(F.length?'<h2>Folios</h2>'+F.map(moFolio).join(''):'')+'<h2>Manuscripts</h2>'+Ms.map(moMs).join('');}
+$('mo-view').onclick=()=>{if(TV.__mo)delete TV.__mo;else TV.__mo=1;saveFav();renderMo();};
+$('mo-body').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.d)MO.o[d.dataset.d]=d.open;},true);
+$('mo-body').addEventListener('click',e=>{const a=e.target.closest('.mo-doc');if(a){e.preventDefault();$('viewer-title').textContent=a.dataset.title;$('viewer-open').href=a.dataset.link;$('viewer-frame').src=a.dataset.dv;$('viewer').showModal();}});
+// "Copy for Main Objects" on a scene card: copies id and folio, ready to paste into A:B of the Main Objects tab.
+document.addEventListener('click',async e=>{const b=e.target.closest('.mo-copy');if(!b)return;const ok=await copyTxt(b.dataset.mid+'\t'+b.dataset.mf),o=b.textContent;b.textContent=ok?'Copied':'Copy failed';setTimeout(()=>b.textContent=o,1500);});
+
+// Extends renderSceneStarred so the chapter list, Main Objects, compare button and top box refresh together.
+renderSceneStarred=function(){_rss();try{chapRender();renderMo();cmpSync();renderNotes();}catch(e){console.error(e);}};
 // SECTION 1: the Catalogue. Everything below draws it.
 // Data comes from the sheet tab named "Manuscripts: <title>"; columns it understands are listed in MS_KNOWN.
 // Any column headed "filter: X" becomes a dropdown named X. Other extra columns appear in each row's detail view.
@@ -689,6 +768,7 @@ const msCols=()=>[
  {k:'inst',l:'Holding institution',f:r=>esc(r._m.inst),sv:r=>r._m.inst},
  {k:'format',l:'Format',f:r=>r._m.format?`<span class="tag">${esc(r._m.format)}</span>`:'',sv:r=>r._m.format},
  ...MS.fc.map(c=>({k:'f:'+c.n,l:esc(c.n),f:r=>esc(r[c.k]||''),sv:r=>r[c.k]||''})),
+ {k:'sheet',l:'Sheet',f:r=>r._row?`<a class="rlink" href="${esc(SHEET.replace(/#.*$/,'')+'#gid='+(r._gid||(MS.tab||{}).gid)+'&range=A'+r._row)}" target="_blank" rel="noopener">Row ↗</a>`:'<span class="faint">none</span>',sv:r=>r._row||0},
  {k:'link',l:'Link',f:r=>r._m.link?`<a class="rlink" href="${esc(r._m.link)}" target="_blank" rel="noopener">Open ↗</a>`:'<span class="faint">none</span>',sv:r=>r._m.link?0:1}];
 // The expanded detail under a row: summary, extent, place, scribe, bibliography and any extra columns.
 function msDetail(r,n){const m=r._m;const ex=(MS.tab.cols||[]).filter(c=>!MS_KNOWN.includes(c)&&!/^filter\s*:/.test(c)&&r[c]);
@@ -730,9 +810,6 @@ function msShell(){const s=MS.s,R=MS.rows;const cnt=(k,v)=>R.filter(r=>r._m[k]==
   <div class="wrap" style="padding-inline:0;margin-top:var(--space-3)"><div class="tbl-wrap" id="ms-tbl"></div></div></details></section>
   <section class="wrap notes-sec" style="margin-top:var(--space-5)"><details id="ov-dd"${MS.ov?' open':''}><summary><h2 id="ov">Region × century</h2></summary><div class="matrix-wrap" style="margin-top:var(--space-3)"><table class="matrix" id="matrix"></table></div></details></section>`;
   msTable();}
-// Starred manuscripts become "Whole manuscript" rows in the Working Master.
-function msWmRows(out){if(!MS.rows.length)return;const tt={title:'Expanded catalogue',grp:'ms',gid:MS.tab&&MS.tab.gid,name:MS.tab&&MS.tab.name};
-  MS.rows.forEach(x=>{if(!FAV.has(x.id))return;const m=x._m;out.push({t:tt,r:{key:x.id,id:x.id,folio:'',scene:'Whole manuscript',title:m.title,date:m.date,region:m.region,inst:m.inst,arch:'',desc:m.note,full:m.link,link:m.link,thumb:''},same:[],nsame:0,sib:[],w:WM[x.id]||null});});}
 
 // The Region x century chart. Clicking a cell filters the table to that region and century.
 function renderMatrix(){const m={},s=MS.s;const B=msFiltered(true);
