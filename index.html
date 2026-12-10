@@ -665,32 +665,41 @@ const wnz=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');const wnf=v=>{
 // doc: <label> (document links), dropdown: <label> (your own notes dropdowns), anything else shows as a plain field.
 // Everything else is looked up by manuscript id + folio from tabs already loaded. Nothing here writes to the sheet.
 const MO={tab:null,rows:[],cols:[],o:{}};
-const sk=r=>wnz(r.id)+'~'+wnf(r.folio);
+// Manuscript ids are compared after cz(): upper-case letters and digits only, and an id that is the same as a longer id
+// with extra words (S-PUL-57G and S-PUL-GARRETT-57G) counts as the same manuscript, so catalogue, scene tabs and Main Objects line up.
+let ALIAS=null;
+function moAlias(){const ids=new Map(),add=v=>{const w=wnz(v);if(w&&!ids.has(w))ids.set(w,String(v).toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean));};
+  D.forEach(x=>add(x.id));XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(r=>add(r.id));});IMGS.forEach(x=>add(x.id));MO.rows.forEach(r=>add(r.id));
+  const A=new Map(),by={};ids.forEach((t,w)=>{(by[t[t.length-1]]=by[t[t.length-1]]||[]).push(w);});
+  ids.forEach((t,w)=>{if(t.length<3)return;const c=(by[t[t.length-1]]||[]).filter(v=>{const u=ids.get(v);return v!==w&&u.length>t.length&&u.length-t.length<=2&&u[0]===t[0]&&t.every(x=>u.includes(x));});if(c.length===1)A.set(w,c[0]);});
+  return A;}
+const cz=v=>{const w=wnz(v);return (ALIAS||(ALIAS=moAlias())).get(w)||w;};
+const sk=r=>cz(r.id)+'~'+wnf(r.folio);
 const rowUrl=(gid,row)=>SHEET.replace(/#.*$/,'')+'#gid='+gid+'&range=A'+row;
-const dOf=id=>D.find(x=>wnz(x.id)===wnz(id))||{};
+const dOf=id=>D.find(x=>cz(x.id)===cz(id))||{};
 const msName=(id,h,r)=>((dOf(id).title||(h&&h.title)||(r&&r.title)||'')+' '+id).trim();
 // type column: "manuscript" forces a manuscript card; a blank type with a folio is a folio card. "key" in type, or a yes in "key object", marks a key object.
 const isFo=r=>!!wnf(r.folio)&&!/manuscript/i.test(r.type||'');
 const isKey=r=>/\bkey\b/i.test(r.type||'')||/^(y|yes|x|✓|✔|true|1|key)/i.test(String(r['key object']||r.key||'').trim());
 // Everything the site knows about one folio (or, with no folio, one manuscript):
 // hit = its scene/folio-tab rows, links = exact sheet rows in every other tab it appears in, places = scene/folio tab titles.
-function moInfo(id,fo){const i=wnz(id),f=wnf(fo),hit=[],links=[],places=[];
+function moInfo(id,fo){const i=cz(id),f=wnf(fo),hit=[],links=[],places=[];
   const ln=(n,gid,row)=>{if(row&&gid&&!links.some(l=>l.n===n&&l.row===row))links.push({n,row,gid});};
-  XS.tabs.forEach(t=>{if(t.kind!=='scene')return;const h=t.srows.filter(r=>wnz(r.id)===i&&(!f||wnf(r.folio)===f));if(!h.length)return;if(!places.includes(t.title))places.push(t.title);if(f)h.forEach(r=>{hit.push([t,r]);ln(t.name,t.gid,r.row);});else h.forEach(r=>hit.push([t,r]));});
+  XS.tabs.forEach(t=>{if(t.kind!=='scene')return;const h=t.srows.filter(r=>cz(r.id)===i&&(!f||wnf(r.folio)===f));if(!h.length)return;if(!places.includes(t.title))places.push(t.title);if(f)h.forEach(r=>{hit.push([t,r]);ln(t.name,t.gid,r.row);});else h.forEach(r=>hit.push([t,r]));});
   if(f){
-    IMGS.filter(x=>wnz(x.id)===i&&wnf(x.folio)===f).forEach(x=>ln('Images',TABGID.images,x.row));
-    const keyed=(o,n,fn)=>Object.entries(o).forEach(([k,v])=>{const m=/^\d+:(.*)~(.*)$/.exec(k);if(m&&wnz(m[1])===i&&wnf(m[2])===f)fn(v,n);});
+    IMGS.filter(x=>cz(x.id)===i&&wnf(x.folio)===f).forEach(x=>ln('Images',TABGID.images,x.row));
+    const keyed=(o,n,fn)=>Object.entries(o).forEach(([k,v])=>{const m=/^\d+:(.*)~(.*)$/.exec(k);if(m&&cz(m[1])===i&&wnf(m[2])===f)fn(v,n);});
     keyed(WM,'Working Master',(v,n)=>ln(n,v.gid,v.row));
     keyed(CHAP,'Chapter Assignments',(v,n)=>v.forEach(c=>ln(n,c.gid,c.row)));
   }else{
-    const m=MS.rows.find(r=>wnz(r.id)===i);if(m){const t=XS.tabs.find(t=>t.kind==='mscat'&&t.gid===m._gid)||MS.tab||{};ln(t.name||'Manuscripts',m._gid||t.gid,m._row);}
-    const s=Object.entries(MSS.rows).find(([k])=>wnz(k)===i);if(s)ln('Starred Manuscripts',MSS.gid,s[1]._row);
+    const m=MS.rows.find(r=>cz(r.id)===i);if(m){const t=XS.tabs.find(t=>t.kind==='mscat'&&t.gid===m._gid)||MS.tab||{};ln(t.name||'Manuscripts',m._gid||t.gid,m._row);}
+    const s=Object.entries(MSS.rows).find(([k])=>cz(k)===i);if(s)ln('Starred Manuscripts',MSS.gid,s[1]._row);
   }
   return{hit,links,places};}
 // Picture for a folio: an image/image_link cell in the Main Objects row wins, then a matching scene/folio-tab row, then the Images tab.
 const moThumb=u=>{const d=driveInfo(u);return d?`https://lh3.googleusercontent.com/d/${d.id}=w800`:u;};
 function moPic(r,h){const u=r.image||r.image_link;if(/^https?:/i.test(u||''))return{thumb:moThumb(u),full:u};if(h&&h.thumb)return{thumb:h.thumb,full:h.full||h.thumb};
-  const x=IMGS.find(y=>wnz(y.id)===wnz(r.id)&&wnf(y.folio)===wnf(r.folio)&&/^https?:/i.test(y.link||''));return x?{thumb:moThumb(x.link),full:x.link}:null;}
+  const x=IMGS.find(y=>cz(y.id)===cz(r.id)&&wnf(y.folio)===wnf(r.folio)&&/^https?:/i.test(y.link||''));return x?{thumb:moThumb(x.link),full:x.link}:null;}
 const tg=s=>`<span class="ntag">${esc(s)}</span>`;
 // One dropdown. MO.o remembers which are open so redraws do not close them.
 const dd=(id,k,title,n,body,open)=>{const x=id+'|'+k;return `<details data-d="${esc(x)}"${(MO.o[x]===undefined?open:MO.o[x])?' open':''}><summary>${title}${n!==''?` <span class="muted">${n}</span>`:''}</summary>${body}</details>`;};
@@ -699,25 +708,25 @@ const moMini=x=>{const I=moInfo(x.id,x.folio),h=(I.hit.find(y=>y[1].thumb)||I.hi
 const moDoc=(u,n)=>{if(!/^https?:/i.test(u))return `<b>${esc(n)}</b> ${esc(u)}`;const d=driveInfo(u);return d?`<a href="#" class="mo-doc" data-dv="${esc(d.view)}" data-link="${esc(u)}" data-title="${esc(n)}">${esc(n)}</a> <a class="small" href="${esc(u)}" target="_blank" rel="noopener">new tab ↗</a>`:`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`;};
 // "Main stuff" (yours), then doc: links, then any other plain columns.
 const moFields=r=>(r['main stuff']?`<div class="mo-k">Main stuff</div><p>${esc(r['main stuff'])}</p>`:'')+MO.cols.filter(c=>c.t==='doc'&&r[c.k]).map(c=>`<p>${moDoc(r[c.k],c.n)}</p>`).join('')+MO.cols.filter(c=>c.t==='x'&&r[c.k]).map(c=>`<p><b>${esc(c.n)}</b> ${esc(r[c.k])}</p>`).join('');
-const moPlaces=p=>`<div class="mo-k">Places listed in the sheet</div><p class="muted">${p.map(esc).join(' · ')||'Not found in other tabs'}</p>`;
+const moPlaces=p=>p.length?`<div class="mo-k">Places listed in the sheet</div><p class="muted">${p.map(esc).join(' · ')}</p>`:'';
 // Your own dropdown: columns, hidden when the cell is empty.
 const moCustom=(r,id)=>MO.cols.filter(c=>c.t==='dropdown'&&r[c.k]).map(c=>dd(id,'c:'+c.n,esc(c.n),'',`<p>${esc(r[c.k])}</p>`,false)).join('');
 // One dropdown of links, each pointing at the exact sheet row.
 const moLinks=(id,L)=>L.length?dd(id,'links','Notes from other tabs',L.length,L.map(l=>`<p><a href="${esc(rowUrl(l.gid,l.row))}" target="_blank" rel="noopener">${esc(l.n)}, row ${l.row} ↗</a></p>`).join(''),false):'';
 // All folios of manuscript i found in scene/folio tabs, except those skip(k) rejects.
-const othFols=(i,skip)=>{const m=new Map();XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(x=>{const k=wnf(x.folio);if(wnz(x.id)!==i||!k||skip(k))return;const o=m.get(k)||{f:x.folio,t:[],u:rowUrl(t.gid,x.row)};if(!o.t.includes(t.title))o.t.push(t.title);m.set(k,o);});});return m;};
+const othFols=(i,skip)=>{const m=new Map();XS.tabs.forEach(t=>{if(t.kind==='scene')t.srows.forEach(x=>{const k=wnf(x.folio);if(cz(x.id)!==i||!k||skip(k))return;const o=m.get(k)||{f:x.folio,t:[],u:rowUrl(t.gid,x.row)};if(!o.t.includes(t.title))o.t.push(t.title);m.set(k,o);});});return m;};
 const moOth=m=>m.size?[...m.values()].sort((a,b)=>String(a.f).localeCompare(String(b.f),undefined,{numeric:true})).map(o=>`<p><a href="${esc(o.u)}" target="_blank" rel="noopener">fol. ${esc(o.f)} ↗</a> <span class="muted">${esc(o.t.join('; '))}</span></p>`).join(''):'<p class="muted">None found.</p>';
 const moOthDd=(id,m)=>dd(id,'oth','Other folios currently catalogued from this manuscript',m.size,moOth(m),false);
 const moBox=(id,inner)=>dd(id,'all','Notes and such...','',inner,false);
 const moLine=(inst,reg)=>{const s=[inst,reg].filter(Boolean).join(', ');return s?`<p class="muted">${esc(s)}</p>`:'';};
 // A folio card: scene title, blue boxes, institution line, your main stuff, places, then the dropdowns.
-function moFolio(r){const{hit,links,places}=moInfo(r.id,r.folio),d=dOf(r.id),h=(hit.find(x=>x[1].thumb)||hit[0]||[0,{}])[1],st=hit.find(x=>x[0].grp!=='folios'),id=sk(r),i=wnz(r.id),seen=new Set(),stars=[];let tot=0;
-  hit.forEach(([t])=>{if(t.grp==='folios'||seen.has(t.name))return;seen.add(t.name);t.srows.forEach(x=>{if(!SCENE_OK.includes(x.status)||wnz(x.id)===i)return;tot++;if(SFAV.has(x.key))stars.push(x);});});
+function moFolio(r){const{hit,links,places}=moInfo(r.id,r.folio),d=dOf(r.id),h=(hit.find(x=>x[1].thumb)||hit[0]||[0,{}])[1],st=hit.find(x=>x[0].grp!=='folios'),id=sk(r),i=cz(r.id),seen=new Set(),stars=[];let tot=0;
+  hit.forEach(([t])=>{if(t.grp==='folios'||seen.has(t.name))return;seen.add(t.name);t.srows.forEach(x=>{if(!SCENE_OK.includes(x.status)||cz(x.id)===i)return;tot++;if(SFAV.has(x.key))stars.push(x);});});
   const same=seen.size?dd(id,'same','Starred, same scene in other manuscripts',stars.length+' starred of '+tot,stars.length?`<div class="mo-row">${stars.map(x=>moImg(x,[x.title||x.id,x.inst,x.folio&&'fol. '+x.folio].filter(Boolean).join(', '))).join('')}</div>`:'<p class="muted">None starred yet. Star images in the scene section.</p>',true):'';
   const oth=othFols(i,k=>k===wnf(r.folio)),P=moPic(r,h);
-  return `<article class="mo"><div class="mo-top">${P?`<div class="mo-img"><a href="${esc(P.full)}" target="_blank" rel="noopener"><img src="${esc(P.thumb)}" alt="" onerror="imgRetry(this)"></a></div>`:''}<div style="flex:1;min-width:220px"><h3>${esc((st?st[0].title:h.scene)||r.scene||'Not in a scene tab')}</h3><div class="ntags">${[isKey(r)&&tg('Key object'),tg('Manuscript: '+msName(r.id,h,r)),(d.date||h.date||r.date)&&tg(d.date||h.date||r.date),tg('fol. '+r.folio)].filter(Boolean).join('')}</div>${moLine(d.institution||h.inst||r.institution,d.region||h.region||r.region)}${moFields(r)}${moPlaces(places)}</div></div>${moBox(id,moCustom(r,id)+same+moLinks(id,links)+moOthDd(id,oth))}</article>`;}
+  return `<article class="mo"><div class="mo-top">${P?`<div class="mo-img"><a href="${esc(P.full)}" target="_blank" rel="noopener"><img src="${esc(P.thumb)}" alt="" onerror="imgRetry(this)"></a></div>`:''}<div style="flex:1;min-width:220px"><h3>${esc((st?st[0].title:h.scene)||r.scene||'Fol. '+r.folio)}</h3><div class="ntags">${[isKey(r)&&tg('Key object'),tg('Manuscript: '+msName(r.id,h,r)),(d.date||h.date||r.date)&&tg(d.date||h.date||r.date),tg('fol. '+r.folio)].filter(Boolean).join('')}</div>${moLine(d.institution||h.inst||r.institution,d.region||h.region||r.region)}${moFields(r)}${moPlaces(places)}</div></div>${moBox(id,moCustom(r,id)+same+moLinks(id,links)+moOthDd(id,oth))}</article>`;}
 // A manuscript card: text only, full name, main-object folios first inside the dropdowns.
-function moMs(r){const{links,places}=moInfo(r.id,''),d=dOf(r.id),i=wnz(r.id),id='m~'+i,seen=new Set(),fol=MO.rows.filter(x=>wnz(x.id)===i&&wnf(x.folio)&&!seen.has(wnf(x.folio))&&seen.add(wnf(x.folio))),oth=othFols(i,k=>seen.has(k));
+function moMs(r){const{links,places}=moInfo(r.id,''),d=dOf(r.id),i=cz(r.id),id='m~'+i,seen=new Set(),fol=MO.rows.filter(x=>cz(x.id)===i&&wnf(x.folio)&&!seen.has(wnf(x.folio))&&seen.add(wnf(x.folio))),oth=othFols(i,k=>seen.has(k));
   const mine=dd(id,'f','Main objects that are folios from this manuscript',fol.length,fol.length?`<div class="mo-row">${fol.map(moMini).join('')}</div>`:'<p class="muted">None yet.</p>',true);
   return `<article class="mo"><h3>${esc(msName(r.id,null,r))}</h3><div class="ntags">${[isKey(r)&&tg('Key object'),(d.date||r.date)&&tg(d.date||r.date),d.folios&&tg(d.folios+' folios')].filter(Boolean).join('')}</div>${moLine(d.institution||r.institution,d.region||r.region)}${moFields(r)}${moPlaces(places)}${moBox(id,moCustom(r,id)+mine+moLinks(id,links)+moOthDd(id,oth))}</article>`;}
 function moTable(L){const cc=MO.cols.filter(c=>c.t==='dropdown');const row=r=>{const fo=isFo(r),I=moInfo(r.id,fo?r.folio:''),h=(I.hit.find(x=>x[1].thumb)||I.hit[0]||[0,{}])[1],st=I.hit.find(x=>x[0].grp!=='folios'),d=dOf(r.id);return `<tr><td>${isKey(r)?'key ':''}${fo?'folio':'manuscript'}</td><td>${esc(fo?(st?st[0].title:h.scene)||r.scene||'':'')}</td><td>${esc(msName(r.id,h,r))}${(d.institution||r.institution)?'<br><span class="t-shelf">'+esc(d.institution||r.institution)+'</span>':''}</td><td>${esc(d.date||r.date||'')}</td><td>${esc(fo?r.folio:'')}</td><td>${esc(r['main stuff']||'')}</td><td class="small">${I.places.map(esc).join(' · ')}</td>${cc.map(c=>`<td>${esc(r[c.k]||'')}</td>`).join('')}</tr>`;};
@@ -725,14 +734,14 @@ function moTable(L){const cc=MO.cols.filter(c=>c.t==='dropdown');const row=r=>{c
 // One dropdown group, built like the scene sections above it.
 const moGroup=(k,title,L,hint)=>`<section class="xs-band"><div class="wrap notes-sec" style="--sec:#2f7d6b"><details data-d="g|${k}"${MO.o['g|'+k]?' open':''}><summary><h2>${title}</h2> <span class="muted">${L.length}</span></summary>${L.length?(TV.__mo?moTable(L):L.map(r=>isFo(r)?moFolio(r):moMs(r)).join('')):`<p class="muted" style="padding:var(--space-3) 0">${hint}</p>`}</details></div></section>`;
 // Draws the whole section. A manuscript is a main object if it has its own row or any folio row.
-function renderMo(){const b=$('mo-block');if(!b)return;b.hidden=!MO.rows.length&&!MO.tab&&!MO.names;
+function renderMo(){const b=$('mo-block');if(!b)return;ALIAS=null;b.hidden=!MO.rows.length&&!MO.tab&&!MO.names;
   if(!MO.rows.length){$('mo-stats').innerHTML='';$('mo-view').hidden=true;$('mo-body').innerHTML='<div class="wrap"><p class="muted">'+esc(MO.err||(MO.tab?'The "'+MO.tab.name+'" tab was found but no rows with a manuscript_id were read. Columns seen: '+((MO.raw||[]).filter(Boolean).join(', ')||'none')+'.':'No tab starting with "Main Objects" was found. Tabs the site can see: '+((MO.names||[]).join(', ')||'none')+'. Check the name and that the whole sheet is published to the web.'))+'</p></div>';return;}
   $('mo-view').hidden=false;
   // Rows for the same folio (or manuscript) are merged: first non-empty value wins, written text is joined, a yes anywhere makes it a key object.
-  const by=new Map();MO.rows.forEach(r=>{const k=isFo(r)?sk(r):'m~'+wnz(r.id),o=by.get(k);if(!o){by.set(k,{...r});return;}
+  const by=new Map();MO.rows.forEach(r=>{const k=isFo(r)?sk(r):'m~'+cz(r.id),o=by.get(k);if(!o){by.set(k,{...r});return;}
     Object.keys(r).forEach(c=>{if(!r[c]||c==='_row')return;if(!o[c])o[c]=r[c];else if((c==='main stuff'||/^(dropdown:|doc:)/.test(c)&&!/^https?:/i.test(r[c]))&&!o[c].includes(r[c]))o[c]+='\n'+r[c];});if(isKey(r))o['key object']='yes';});
-  const F=[],M=new Map();by.forEach((r,k)=>{if(isFo(r))F.push(r);else M.set(wnz(r.id),r);});
-  F.forEach(r=>{if(!M.has(wnz(r.id)))M.set(wnz(r.id),{id:r.id,folio:''});});const Ms=[...M.values()],all=[...F,...Ms],K=all.filter(isKey);
+  const F=[],M=new Map();by.forEach((r,k)=>{if(isFo(r))F.push(r);else M.set(cz(r.id),r);});
+  F.forEach(r=>{if(!M.has(cz(r.id)))M.set(cz(r.id),{id:r.id,folio:''});});const Ms=[...M.values()],all=[...F,...Ms],K=all.filter(isKey);
   $('mo-stats').innerHTML=[[K.length,'key objects'],[F.filter(r=>!isKey(r)).length,'folios'],[Ms.filter(r=>!isKey(r)).length,'manuscripts'],[all.filter(r=>r['main stuff']).length,'with main stuff written']].map(([n,l])=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`).join('');
   $('mo-view').textContent=TV.__mo?'Card view':'Table view';
   $('mo-body').innerHTML=moGroup('key','Key objects',K,'None yet. Put yes in the key object column of the Main Objects tab.')+moGroup('f','Folios',F.filter(r=>!isKey(r)),'None yet. Add a row with a folio.')+moGroup('m','Manuscripts',Ms.filter(r=>!isKey(r)),'None yet.');}
@@ -742,7 +751,7 @@ $('mo-body').addEventListener('click',e=>{const a=e.target.closest('.mo-doc');if
 // ---- Picking objects, same idea as starring: "Add to Main Objects" buttons collect picks (held only until you reload; the sheet is the only place anything is kept);
 // the black bar then offers ONE copy of the whole tab (rows already in the sheet + your new picks) to paste over A2.
 const MO_DEF=['manuscript_id','type','tab','title','folio','date','region','institution','scene','description','image','main stuff','key object'];
-const moKey=(id,fo,f)=>fo?wnz(id)+'~'+wnf(f):'m~'+wnz(id);
+const moKey=(id,fo,f)=>fo?cz(id)+'~'+wnf(f):'m~'+cz(id);
 // A pick ('ms:<id>' or a scene-row key) turned into one row of values keyed by Main Objects column name.
 function moPickRow(k){
   if(k.startsWith('ms:')){const r=MS.rows.find(x=>x.id===k.slice(3));if(!r)return null;const x=r._m;return{manuscript_id:r.id,type:'manuscript',tab:(MS.tab||{}).name||'',title:x.title,date:x.date,region:x.region,institution:x.inst,description:x.note};}
